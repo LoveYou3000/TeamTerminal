@@ -1,8 +1,8 @@
-/** 登录页：用户名 + 密码。服务器地址在打包时固定，这里只做展示。 */
+/** 登录页：用户名 + 密码。 */
 
 import { LockOutlined, UserOutlined } from "@ant-design/icons";
 import { loginSchema } from "@tt/shared";
-import { Alert, App, Button, Card, Form, Input, Space, Typography } from "antd";
+import { Alert, App, Button, Card, Form, Input, Typography } from "antd";
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { getApi, loginWithToken } from "../api/session";
@@ -15,7 +15,7 @@ interface LoginFormValues {
 
 export function LoginPage() {
   const { message } = App.useApp();
-  const { serverUrl, user, setUser } = useAppState();
+  const { user, setUser } = useAppState();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,12 +61,9 @@ export function LoginPage() {
       }}
     >
       <Card style={{ width: 400 }}>
-        <Space direction="vertical" size={4} style={{ width: "100%", marginBottom: 16 }}>
-          <Typography.Title level={4} style={{ marginBottom: 0 }}>
-            登录 TeamTerminal
-          </Typography.Title>
-          <Typography.Text type="secondary">服务器：{serverUrl}</Typography.Text>
-        </Space>
+        <Typography.Title level={4} style={{ marginBottom: 16 }}>
+          登录 TeamTerminal
+        </Typography.Title>
         <Form layout="vertical" onFinish={(values) => void handleSubmit(values)}>
           <Form.Item name="username" rules={[{ required: true, message: "请输入用户名" }]}>
             <Input autoComplete="username" placeholder="用户名" prefix={<UserOutlined />} />

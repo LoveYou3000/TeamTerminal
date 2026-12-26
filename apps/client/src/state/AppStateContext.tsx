@@ -1,18 +1,13 @@
 /**
- * 应用根状态：服务器地址（构建期固定）与当前登录用户。
+ * 应用根状态：当前登录用户。
  * 在 main.tsx 完成启动探测后由 App 挂到根部，各页面从这里取。
  */
 
 import type { UserPublic } from "@tt/shared";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { setUnauthorizedHandler } from "../api/session";
-import { SERVER_CONFIG } from "../config";
 
 export interface AppStateValue {
-  /** 构建时配置的服务器地址；配置无效时为 null。 */
-  serverUrl: string | null;
-  /** 配置无效时的说明；正常为 null。 */
-  configError: string | null;
   /** 当前登录用户；null 表示未登录。 */
   user: UserPublic | null;
   setUser: (user: UserPublic | null) => void;
@@ -41,8 +36,6 @@ export function AppStateProvider({
 
   const value = useMemo<AppStateValue>(
     () => ({
-      serverUrl: SERVER_CONFIG.ok ? SERVER_CONFIG.url : null,
-      configError: SERVER_CONFIG.ok ? null : SERVER_CONFIG.error,
       user,
       setUser,
     }),
