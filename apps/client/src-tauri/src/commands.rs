@@ -88,34 +88,13 @@ pub async fn ssh_disconnect(state: State<'_, SshCore>, session_id: String) -> Re
 }
 
 // ---------------------------------------------------------------------------
-// 配置与令牌
+// 登录令牌（服务器地址在打包时固定，不在这里保存）
 // ---------------------------------------------------------------------------
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ServerUrlPayload {
-    url: Option<String>,
-}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenPayload {
     token: Option<String>,
-}
-
-/// 读取 server 地址。
-#[tauri::command]
-pub fn get_server_url(app: AppHandle) -> Result<ServerUrlPayload, String> {
-    Ok(ServerUrlPayload {
-        url: load_config(&app)?.server_url,
-    })
-}
-
-/// 保存 server 地址；空字符串表示清除。
-#[tauri::command]
-pub fn set_server_url(app: AppHandle, url: String) -> Result<(), String> {
-    let normalized = normalize_server_url(&url)?;
-    storage::set_server_url(&app_config_dir(&app)?, normalized)
 }
 
 /// 读取登录令牌。
@@ -156,17 +135,4 @@ fn known_hosts_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 
 fn load_config(app: &AppHandle) -> Result<AppConfig, String> {
     storage::load_config(&app_config_dir(app)?)
-}
-
-/// 规范化 server 地址：trim 后允许为空（清除），否则要求 http(s) 前缀并去掉末尾斜杠。
-fn normalize_server_url(raw: &str) -> Result<Option<String>, String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    let has_scheme = trimmed.starts_with("http://") || trimmed.starts_with("https://");
-    if !has_scheme {
-        return Err("server 地址必须以 http:// 或 https:// 开头".into());
-    }
-    Ok(Some(trimmed.trim_end_matches('/').to_string()))
 }

@@ -1,12 +1,6 @@
 /** 全局布局：左侧边栏（团队切换器 + 菜单 + 用户菜单）与内容区。 */
 
-import {
-  ApiOutlined,
-  CodeOutlined,
-  LogoutOutlined,
-  TeamOutlined,
-  UserOutlined,
-} from "@ant-design/icons";
+import { CodeOutlined, LogoutOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
 import { App, Avatar, Button, Dropdown, Layout, Menu, Select, Space, Typography } from "antd";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { forgetToken, getApi } from "../api/session";
@@ -41,15 +35,12 @@ export function AppLayout() {
   const userMenu = {
     items: [
       { key: "me", icon: <UserOutlined />, label: "修改密码" },
-      { key: "setup", icon: <ApiOutlined />, label: "更换服务器" },
       { type: "divider" as const },
       { key: "logout", icon: <LogoutOutlined />, label: "退出登录", danger: true },
     ],
     onClick: ({ key }: { key: string }) => {
       if (key === "me") {
         navigate("/me");
-      } else if (key === "setup") {
-        navigate("/setup");
       } else if (key === "logout") {
         modal.confirm({
           title: "退出登录",

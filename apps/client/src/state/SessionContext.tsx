@@ -41,10 +41,10 @@ function readStoredTeamId(): string | null {
   }
 }
 
-/** 路由守卫 + 会话状态提供者：未配置服务器或未登录时重定向。 */
+/** 路由守卫 + 会话状态提供者：未登录时重定向到登录页。 */
 export function RequireSession({ children }: { children: ReactNode }) {
   const { message } = App.useApp();
-  const { serverUrl, user, setUser } = useAppState();
+  const { user, setUser } = useAppState();
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [currentTeamId, setCurrentTeamId] = useState<string | null>(readStoredTeamId);
 
@@ -120,9 +120,6 @@ export function RequireSession({ children }: { children: ReactNode }) {
   }, [user, setUser, teams, currentTeamId, refreshTeams, switchTeam]);
 
   // 守卫：所有 hook 之后才允许提前返回。
-  if (!serverUrl) {
-    return <Navigate to="/setup" replace />;
-  }
   if (!user) {
     return <Navigate to="/login" replace />;
   }

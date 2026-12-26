@@ -1,13 +1,14 @@
-/** 应用根组件：路由表 + 全局主题。 */
+/** 应用根组件：路由表 + 全局主题；配置无效时显示配置错误页。 */
 
 import type { UserPublic } from "@tt/shared";
 import { AppThemeProvider } from "@tt/ui";
 import { useMemo } from "react";
 import { createHashRouter, Navigate, RouterProvider } from "react-router";
 import { AppLayout } from "./components/AppLayout";
+import { SERVER_CONFIG } from "./config";
+import { ConfigErrorPage } from "./pages/ConfigErrorPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
-import { SetupPage } from "./pages/SetupPage";
 import { TeamSettingsPage } from "./pages/TeamSettingsPage";
 import { TeamsPage } from "./pages/TeamsPage";
 import { TerminalListPage } from "./pages/TerminalListPage";
@@ -15,17 +16,10 @@ import { TerminalPage } from "./pages/TerminalPage";
 import { AppStateProvider } from "./state/AppStateContext";
 import { RequireSession } from "./state/SessionContext";
 
-export function App({
-  bootServerUrl,
-  bootUser,
-}: {
-  bootServerUrl: string | null;
-  bootUser: UserPublic | null;
-}) {
+export function App({ bootUser }: { bootUser: UserPublic | null }) {
   const router = useMemo(
     () =>
       createHashRouter([
-        { path: "/setup", element: <SetupPage /> },
         { path: "/login", element: <LoginPage /> },
         {
           path: "/",
@@ -48,9 +42,13 @@ export function App({
   );
 
   return (
-    <AppStateProvider initialServerUrl={bootServerUrl} initialUser={bootUser}>
+    <AppStateProvider initialUser={bootUser}>
       <AppThemeProvider>
-        <RouterProvider router={router} />
+        {SERVER_CONFIG.ok ? (
+          <RouterProvider router={router} />
+        ) : (
+          <ConfigErrorPage error={SERVER_CONFIG.error} />
+        )}
       </AppThemeProvider>
     </AppStateProvider>
   );

@@ -1,5 +1,5 @@
 //! TeamTerminal 桌面客户端的 Rust 侧：
-//! SSH 连接（russh）、主机指纹 TOFU 校验、配置与令牌存储。
+//! SSH 连接（russh）、主机指纹 TOFU 校验、登录令牌存储。
 
 mod commands;
 pub mod ssh;
@@ -15,8 +15,6 @@ pub fn run() {
             commands::ssh_resize,
             commands::ssh_trust,
             commands::ssh_disconnect,
-            commands::get_server_url,
-            commands::set_server_url,
             commands::load_token,
             commands::save_token,
             commands::clear_token,

@@ -1,29 +1,13 @@
 /**
- * 本地存储抽象：Tauri 环境走 Rust 命令，浏览器调试时回退到 localStorage。
+ * 登录令牌的本地存储：Tauri 环境走 Rust 命令，浏览器调试时回退到 localStorage。
+ *
+ * 服务器地址不在这里：它写在 apps/client/app.config.json，构建时就固定了。
  */
 
 import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime, TAURI_COMMANDS } from "@tt/shared";
 
-const SERVER_URL_KEY = "tt:serverUrl";
 const TOKEN_KEY = "tt:token";
-
-export async function getServerUrl(): Promise<string | null> {
-  if (isTauriRuntime()) {
-    const result = await invoke<{ url: string | null }>(TAURI_COMMANDS.getServerUrl);
-    return result.url?.trim() ? result.url : null;
-  }
-  const url = localStorage.getItem(SERVER_URL_KEY);
-  return url?.trim() ? url : null;
-}
-
-export async function setServerUrl(url: string): Promise<void> {
-  if (isTauriRuntime()) {
-    await invoke(TAURI_COMMANDS.setServerUrl, { url });
-    return;
-  }
-  localStorage.setItem(SERVER_URL_KEY, url);
-}
 
 export async function loadToken(): Promise<string | null> {
   if (isTauriRuntime()) {

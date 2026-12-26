@@ -1,10 +1,9 @@
-/** 个人中心：修改密码、服务器地址、版本与关于。 */
+/** 个人中心：修改密码、服务器地址（只读）、版本与关于。 */
 
 import { ApiOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import { changePasswordSchema, collectZodIssues } from "@tt/shared";
 import { Alert, App, Button, Card, Form, Input, Space, Typography } from "antd";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import { APP_VERSION, getApi } from "../api/session";
 import { useAppState } from "../state/AppStateContext";
 
@@ -16,7 +15,6 @@ interface ChangePasswordFormValues {
 
 export function MePage() {
   const { message } = App.useApp();
-  const navigate = useNavigate();
   const { user, serverUrl } = useAppState();
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -98,9 +96,11 @@ export function MePage() {
           <Space direction="vertical" size={8}>
             <Space size={8}>
               <ApiOutlined />
-              <Typography.Text>{serverUrl ?? "未配置"}</Typography.Text>
+              <Typography.Text>{serverUrl}</Typography.Text>
             </Space>
-            <Button onClick={() => navigate("/setup")}>更换服务器</Button>
+            <Typography.Text type="secondary">
+              服务器地址在打包时确定，无法在应用里修改。
+            </Typography.Text>
           </Space>
         </Card>
 

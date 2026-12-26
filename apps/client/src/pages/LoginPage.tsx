@@ -1,4 +1,4 @@
-/** 登录页：用户名 + 密码；展示当前服务器地址并提供「更换」。 */
+/** 登录页：用户名 + 密码。服务器地址在打包时固定，这里只做展示。 */
 
 import { LockOutlined, UserOutlined } from "@ant-design/icons";
 import { loginSchema } from "@tt/shared";
@@ -30,10 +30,6 @@ export function LoginPage() {
     const parsed = loginSchema.safeParse({ ...values, client: "client" });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "请检查输入");
-      return;
-    }
-    if (!serverUrl) {
-      navigate("/setup", { replace: true });
       return;
     }
     setSubmitting(true);
@@ -69,13 +65,7 @@ export function LoginPage() {
           <Typography.Title level={4} style={{ marginBottom: 0 }}>
             登录 TeamTerminal
           </Typography.Title>
-          <Space size={4}>
-            <Typography.Text type="secondary">服务器：</Typography.Text>
-            <Typography.Text>{serverUrl ?? "未配置"}</Typography.Text>
-            <Button size="small" type="link" onClick={() => navigate("/setup")}>
-              更换
-            </Button>
-          </Space>
+          <Typography.Text type="secondary">服务器：{serverUrl}</Typography.Text>
         </Space>
         <Form layout="vertical" onFinish={(values) => void handleSubmit(values)}>
           <Form.Item name="username" rules={[{ required: true, message: "请输入用户名" }]}>

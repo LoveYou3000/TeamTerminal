@@ -52,8 +52,6 @@ export const TAURI_COMMANDS = {
   resize: "ssh_resize",
   trust: "ssh_trust",
   disconnect: "ssh_disconnect",
-  getServerUrl: "get_server_url",
-  setServerUrl: "set_server_url",
   loadToken: "load_token",
   saveToken: "save_token",
   clearToken: "clear_token",

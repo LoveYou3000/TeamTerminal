@@ -75,13 +75,25 @@ TT_SECRET_KEY=$(openssl rand -hex 32) TT_ADMIN_PASSWORD=change-me bun run start
 
 ### 桌面客户端
 
+服务器地址写在 `apps/client/app.config.json`，构建时打进安装包，应用里没有修改入口：
+
+```json
+{
+  "serverUrl": "http://localhost:3000"
+}
+```
+
+仓库里的默认值指向本机的开发服务器。对外发布前把它改成正式地址，然后构建：
+
 ```bash
 cd apps/client
 bunx tauri dev                   # 开发模式，启动桌面窗口
 bunx tauri build                 # 构建，产物在 src-tauri/target/release/bundle/
 ```
 
-首次打开客户端需要填写 server 地址（会校验 `/api/health`），然后登录。全平台的安装包由 GitHub Actions 构建，见 [构建与发布](#构建与发布)。
+打包前会检查这个地址：不是合法的 http(s) 地址，或者仍然指向本机，构建会直接失败并说明原因。确实要打一个指向本机的包时，加上 `TT_ALLOW_LOOPBACK_SERVER=1`。
+
+客户端首次打开就是登录页。全平台的安装包由 GitHub Actions 构建，见 [构建与发布](#构建与发布)。
 
 ### 不装桌面端，在浏览器里调试客户端界面
 
@@ -94,7 +106,7 @@ bun run client:dev               # client 界面，http://localhost:1420
 bun run dev:sshd                 # 可选：本机假主机 127.0.0.1:2222，任意用户名 + 任意非空密码
 ```
 
-在界面里把服务器地址填成 `http://localhost:3000`，新建一条指向 `127.0.0.1:2222` 的终端，就能对着假主机走通完整的连接流程。
+开发时不用配置服务器地址，`app.config.json` 的默认值已经指向 `http://localhost:3000`。新建一条指向 `127.0.0.1:2222` 的终端，就能对着假主机走通完整的连接流程。
 
 ## 配置项
 
@@ -142,7 +154,7 @@ Linux 版本基于 glibc，可以直接在 Debian、Ubuntu 等 glibc 发行版�
 
 `bun run client:build` 在当前平台上构建安装包。Linux 上需要 Tauri 的系统依赖（`libwebkit2gtk-4.1-dev`、`libappindicator3-dev`、`librsvg2-dev`、`patchelf`），macOS 需要 Xcode 命令行工具，Windows 需要 WebView2。
 
-`.github/workflows/client-release.yml` 提供了六个目标的构建矩阵（Linux x64 / arm64、macOS x64 / arm64、Windows x64 / arm64）。推送 `client-v*` 形式的 tag，或在 Actions 页面手动触发，产物会作为 workflow artifact 上传。
+`.github/workflows/client-release.yml` 提供了六个目标的构建矩阵（Linux x64 / arm64、macOS x64 / arm64、Windows x64 / arm64）。推送 `client-v*` 形式的 tag，或在 Actions 页面手动触发，产物会作为 workflow artifact 上传。CI 用的是仓库里 `app.config.json` 的地址，触发前先确认它已经改成正式地址，否则构建会失败。
 
 ## 部署建议
 
@@ -184,6 +196,7 @@ cd apps/client/src-tauri && cargo test   # Rust SSH 核心（对着假主机做�
 - server 只知道「谁在何时取用了哪条终端的连接信息」和客户端上报的连接起止时间，看不到会话内容。
 - 客户端崩溃或被强杀时来不及上报连接结束。同一客户端下次连接同一终端时，旧的未结束记录会被自动结束；在那之前它一直显示为「未结束」。
 - 没有自注册，账号只能由平台管理员创建。
+- 客户端的服务器地址在打包时固定，换地址需要改 `apps/client/app.config.json` 后重新打包并分发。
 - 界面只有中文，数据库只支持 SQLite（单实例）。
 - 主机指纹采用首次连接时信任（TOFU）：第一次连接会让用户确认指纹，之后指纹变化会拒绝连接。
 

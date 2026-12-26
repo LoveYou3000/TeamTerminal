@@ -1,14 +1,11 @@
 /**
- * 会话级的 api 客户端：内存中持有当前服务器地址与令牌，
- * 启动时根据存储内容初始化，登录 / 更换服务器时更新。
+ * 会话级的 api 客户端：服务器地址来自构建期配置（见 config.ts），
+ * 内存中持有登录令牌，启动时从本机存储恢复。
  */
 
 import { type ApiClient, createApiClient } from "@tt/shared";
-import {
-  clearToken as clearStoredToken,
-  setServerUrl as persistServerUrl,
-  saveToken as persistToken,
-} from "../storage";
+import { SERVER_CONFIG } from "../config";
+import { clearToken as clearStoredToken, saveToken as persistToken } from "../storage";
 
 export const APP_VERSION = "0.1.0";
 
@@ -30,7 +27,6 @@ function detectPlatform(): string {
   return "Web";
 }
 
-let currentServerUrl: string | null = null;
 let currentToken: string | null = null;
 let client: ApiClient | null = null;
 let unauthorizedHandler: (() => void) | null = null;
@@ -41,12 +37,13 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 }
 
 function rebuildClient(): void {
-  if (!currentServerUrl) {
+  // 配置无效时不建客户端，界面会显示配置错误页。
+  if (!SERVER_CONFIG.ok) {
     client = null;
     return;
   }
   client = createApiClient({
-    baseUrl: currentServerUrl,
+    baseUrl: SERVER_CONFIG.url,
     getToken: () => currentToken,
     clientInfo: `TeamTerminal Client ${APP_VERSION} (${detectPlatform()})`,
     // 离开终端页时的「连接结束」上报发生在页面卸载阶段，keepalive 让请求不被中断。
@@ -60,31 +57,17 @@ function rebuildClient(): void {
 }
 
 /** 启动时初始化（不写存储）。 */
-export function initSession(params: { serverUrl: string | null; token: string | null }): void {
-  currentServerUrl = params.serverUrl;
-  currentToken = params.token;
+export function initSession(token: string | null): void {
+  currentToken = token;
   rebuildClient();
 }
 
-export function getSessionServerUrl(): string | null {
-  return currentServerUrl;
-}
-
-/** 当前可用的 api 客户端；未配置服务器时抛错。 */
+/** 当前可用的 api 客户端；配置无效时抛错。 */
 export function getApi(): ApiClient {
   if (!client) {
-    throw new Error("尚未配置服务器地址");
+    throw new Error("客户端配置无效，无法连接服务器");
   }
   return client;
-}
-
-/** 保存新的服务器地址并重建客户端；旧令牌作废。调用方需先用 normalizeBaseUrl 归一化。 */
-export async function applyServerUrl(url: string): Promise<void> {
-  currentServerUrl = url;
-  currentToken = null;
-  await persistServerUrl(url);
-  await clearStoredToken();
-  rebuildClient();
 }
 
 /** 登录成功后保存令牌。 */

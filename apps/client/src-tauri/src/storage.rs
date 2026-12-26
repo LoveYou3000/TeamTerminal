@@ -1,4 +1,4 @@
-//! 配置与已知主机指纹的文件存储。
+//! 登录令牌与已知主机指纹的文件存储。
 //!
 //! 文件都放在应用配置目录（正式环境由 Tauri 的 `app_config_dir` 提供，
 //! 测试可传临时目录），Unix 下敏感文件权限为 0600。
@@ -9,12 +9,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// `config.json` 的内容。
+/// `config.json` 的内容。服务器地址在打包时固定，不保存在这里；
+/// 旧版本写过的 `serverUrl` 字段在读取时会被忽略，下次保存时自然消失。
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppConfig {
-    /// server 的基础地址，如 `http://127.0.0.1:3000`。
-    pub server_url: Option<String>,
     /// 登录 server 的令牌。
     pub token: Option<String>,
 }
@@ -54,13 +53,6 @@ pub fn save_config(dir: &Path, config: &AppConfig) -> Result<(), String> {
     create_dir(dir)?;
     let raw = serde_json::to_string_pretty(config).map_err(|e| format!("序列化配置失败：{e}"))?;
     write_private_file(&config_path(dir), &raw)
-}
-
-/// 更新 `server_url`；传 `None` 表示清除。
-pub fn set_server_url(dir: &Path, url: Option<String>) -> Result<(), String> {
-    let mut config = load_config(dir)?;
-    config.server_url = url;
-    save_config(dir, &config)
 }
 
 /// 更新 `token`；传 `None` 表示清除。
@@ -118,12 +110,10 @@ mod tests {
     fn config_roundtrip() {
         let dir = tempfile::tempdir().unwrap();
         let config = AppConfig {
-            server_url: Some("http://127.0.0.1:3000".into()),
             token: Some("secret-token".into()),
         };
         save_config(dir.path(), &config).unwrap();
         let loaded = load_config(dir.path()).unwrap();
-        assert_eq!(loaded.server_url.as_deref(), Some("http://127.0.0.1:3000"));
         assert_eq!(loaded.token.as_deref(), Some("secret-token"));
     }
 
@@ -131,19 +121,26 @@ mod tests {
     fn config_missing_file_is_default() {
         let dir = tempfile::tempdir().unwrap();
         let loaded = load_config(dir.path()).unwrap();
-        assert!(loaded.server_url.is_none());
         assert!(loaded.token.is_none());
     }
 
+    /// 旧版本把服务器地址也存在 config.json 里，升级后要能正常读取，令牌不丢。
     #[test]
-    fn config_update_keeps_other_field() {
+    fn legacy_server_url_is_ignored() {
         let dir = tempfile::tempdir().unwrap();
-        set_server_url(dir.path(), Some("http://example.com".into())).unwrap();
-        set_token(dir.path(), Some("t".into())).unwrap();
-        set_token(dir.path(), None).unwrap();
+        fs::write(
+            config_path(dir.path()),
+            r#"{"serverUrl":"http://127.0.0.1:3000","token":"t"}"#,
+        )
+        .unwrap();
         let loaded = load_config(dir.path()).unwrap();
-        assert_eq!(loaded.server_url.as_deref(), Some("http://example.com"));
-        assert!(loaded.token.is_none());
+        assert_eq!(loaded.token.as_deref(), Some("t"));
+
+        // 下次保存时旧字段被丢弃
+        set_token(dir.path(), Some("t2".into())).unwrap();
+        let raw = fs::read_to_string(config_path(dir.path())).unwrap();
+        assert!(!raw.contains("serverUrl"));
+        assert_eq!(load_config(dir.path()).unwrap().token.as_deref(), Some("t2"));
     }
 
     #[cfg(unix)]
