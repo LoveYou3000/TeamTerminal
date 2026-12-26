@@ -6,10 +6,12 @@
 
 import { DownOutlined, MoreOutlined } from "@ant-design/icons";
 import type { PermissionMatrix, TeamRole, Terminal } from "@tt/shared";
-import { App, Button, Dropdown, Select, Space, Spin, Table, Tag, Typography } from "antd";
+import { App, Button, Dropdown, Select, Space, Spin, Table, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useBlocker } from "react-router";
 import { getApi } from "../../api/session";
+import { PermissionTag, RoleTag } from "../../components/Badges";
+import { NameAvatar } from "../../components/NameAvatar";
 import {
   collectSaveGrants,
   grantKey,
@@ -167,7 +169,7 @@ export function PermissionsPanel({ teamId }: { teamId: string }) {
 
   if (loading || !matrix) {
     return (
-      <div style={{ padding: 48, display: "flex", justifyContent: "center", gap: 12 }}>
+      <div className="tt-page--center" style={{ padding: "48px 0" }}>
         <Spin />
         <Typography.Text type="secondary">加载权限矩阵…</Typography.Text>
       </div>
@@ -192,44 +194,46 @@ export function PermissionsPanel({ teamId }: { teamId: string }) {
       width: 180,
       render: (name: string) => <Typography.Text strong>{name}</Typography.Text>,
     },
-    ...matrix.members.map((member) => ({
-      title: (
-        <Space size={4}>
-          <span>{member.displayName || member.username}</span>
-          {member.role === "admin" ? <Tag color="gold">管理员</Tag> : null}
-          <Dropdown menu={batchMenu((rw) => setColumn(member, rw))} trigger={["click"]}>
-            <Button icon={<MoreOutlined />} size="small" type="text" />
-          </Dropdown>
-        </Space>
-      ),
-      key: `member-${member.userId}`,
-      width: 150,
-      render: (_: unknown, terminal: { id: string }) => {
-        const badge = lockedCellBadge(member.role, creatorIds.get(terminal.id) === member.userId);
-        if (badge) {
+    ...matrix.members.map((member) => {
+      const name = member.displayName || member.username;
+      return {
+        title: (
+          <Space size={6}>
+            <NameAvatar name={name} size={22} />
+            <span>{name}</span>
+            {member.role === "admin" ? <RoleTag role={member.role} /> : null}
+            <Dropdown menu={batchMenu((rw) => setColumn(member, rw))} trigger={["click"]}>
+              <Button icon={<MoreOutlined />} size="small" type="text" />
+            </Dropdown>
+          </Space>
+        ),
+        key: `member-${member.userId}`,
+        width: 190,
+        render: (_: unknown, terminal: { id: string }) => {
+          const badge = lockedCellBadge(member.role, creatorIds.get(terminal.id) === member.userId);
+          if (badge) {
+            return (
+              <Space size={4}>
+                <PermissionTag permission="rw" />
+                <Typography.Text type="secondary">{badge}</Typography.Text>
+              </Space>
+            );
+          }
           return (
-            <Space size={4}>
-              <Tag color="green" style={{ marginInlineEnd: 0 }}>
-                读写
-              </Tag>
-              <Typography.Text type="secondary">{badge}</Typography.Text>
-            </Space>
+            <Select
+              onChange={(value) => setCell(member, terminal.id, value === "rw")}
+              options={[
+                { value: "ro", label: "只读" },
+                { value: "rw", label: "读写" },
+              ]}
+              size="small"
+              style={{ width: 96 }}
+              value={granted.has(grantKey(member.userId, terminal.id)) ? "rw" : "ro"}
+            />
           );
-        }
-        return (
-          <Select
-            onChange={(value) => setCell(member, terminal.id, value === "rw")}
-            options={[
-              { value: "ro", label: "只读" },
-              { value: "rw", label: "读写" },
-            ]}
-            size="small"
-            style={{ width: 90 }}
-            value={granted.has(grantKey(member.userId, terminal.id)) ? "rw" : "ro"}
-          />
-        );
-      },
-    })),
+        },
+      };
+    }),
     {
       title: "按行设置",
       key: "row-actions",
@@ -246,18 +250,16 @@ export function PermissionsPanel({ teamId }: { teamId: string }) {
 
   return (
     <div>
-      <Space
-        align="center"
-        style={{ marginBottom: 16, width: "100%", justifyContent: "space-between" }}
-      >
+      <div className="tt-toolbar-row">
         <Typography.Text type="secondary">
           普通成员默认只读；提升为读写后可修改终端连接信息。管理员与终端创建者始终为读写。
         </Typography.Text>
         <Button disabled={!dirty} loading={saving} onClick={() => void handleSave()} type="primary">
           保存
         </Button>
-      </Space>
+      </div>
       <Table
+        className="tt-table"
         columns={columns}
         dataSource={matrix.terminals}
         loading={loading}
@@ -267,7 +269,9 @@ export function PermissionsPanel({ teamId }: { teamId: string }) {
         size="middle"
       />
       {matrix.terminals.length === 0 ? (
-        <Typography.Text type="secondary">该团队还没有终端。</Typography.Text>
+        <div className="tt-empty">
+          <Typography.Text type="secondary">该团队还没有终端。</Typography.Text>
+        </div>
       ) : null}
     </div>
   );

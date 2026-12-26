@@ -1,30 +1,39 @@
 /** 终端列表页：当前团队的终端，客户端筛选 + 表格 + 详情 / 新建 / 编辑 / 删除 / 连接。 */
 
 import {
+  CodeOutlined,
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
   PlusOutlined,
   PoweroffOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 import type { Terminal } from "@tt/shared";
 import { collectTags, EMPTY_FILTER, filterTerminals } from "@tt/shared";
 import { TerminalFilterBar } from "@tt/ui";
-import { App, Button, Empty, Flex, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Empty, Space, Table, Tag, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { getApi } from "../api/session";
 import { PermissionTag } from "../components/Badges";
+import { PageHeader } from "../components/PageHeader";
 import { TerminalDetailDrawer } from "../components/TerminalDetailDrawer";
 import { TerminalFormModal } from "../components/TerminalFormModal";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, formatShortDateTime } from "../lib/format";
 import { useSession } from "../state/SessionContext";
+
+/**
+ * 表格用固定布局：各列宽度写死，名称列吃剩余宽度。
+ * 内容区比 MIN_TABLE_WIDTH 窄时（窗口接近最小宽度）表格横向滚动，而不是把列挤碎。
+ */
+const MIN_TABLE_WIDTH = 860;
 
 export function TerminalListPage() {
   const { message, modal } = App.useApp();
   const navigate = useNavigate();
-  const { currentTeam, currentTeamId, teams, refreshTeams } = useSession();
+  const { currentTeam, currentTeamId, teams, teamsLoading, refreshTeams } = useSession();
 
   const [terminals, setTerminals] = useState<Terminal[]>([]);
   const [loading, setLoading] = useState(false);
@@ -72,6 +81,16 @@ export function TerminalListPage() {
     void navigate(`/terminal/${terminal.id}`);
   }
 
+  function openCreateForm(): void {
+    setEditing(null);
+    setFormOpen(true);
+  }
+
+  function openEditForm(terminal: Terminal): void {
+    setEditing(terminal);
+    setFormOpen(true);
+  }
+
   function handleDelete(terminal: Terminal): void {
     modal.confirm({
       title: "删除终端",
@@ -95,91 +114,131 @@ export function TerminalListPage() {
     {
       title: "名称",
       dataIndex: "name",
-      render: (name: string) => <Typography.Text strong>{name}</Typography.Text>,
+      render: (name: string, record) => (
+        <span className="tt-term-cell">
+          <span className="tt-term-icon">
+            <CodeOutlined />
+          </span>
+          <span className="tt-term-cell-text">
+            <Typography.Text ellipsis strong>
+              {name}
+            </Typography.Text>
+            {record.notes ? (
+              <Typography.Text className="tt-term-cell-notes" ellipsis type="secondary">
+                {record.notes}
+              </Typography.Text>
+            ) : null}
+          </span>
+        </span>
+      ),
     },
     {
       title: "地址",
       key: "address",
-      render: (_, record) => (
-        <Typography.Text code>{`${record.address}:${record.port}`}</Typography.Text>
-      ),
+      width: 176,
+      render: (_, record) => {
+        const address = `${record.address}:${record.port}`;
+        return (
+          <span className="tt-term-cell-text">
+            <Typography.Text code copyable={{ text: address }}>
+              {address}
+            </Typography.Text>
+            <Typography.Text className="tt-term-cell-user" type="secondary">
+              <UserOutlined />
+              {record.username}
+            </Typography.Text>
+          </span>
+        );
+      },
     },
-    { title: "用户名", dataIndex: "username" },
     {
       title: "标签",
       key: "tags",
+      width: 136,
       render: (_, record) =>
         record.tags.length > 0 ? (
-          <Space size={4} wrap>
+          <Space size={[4, 4]} wrap>
             {record.tags.map((tag) => (
-              <Tag key={tag.id} style={{ marginInlineEnd: 0 }}>
+              <Tag bordered={false} key={tag.id}>
                 {tag.name}
               </Tag>
             ))}
           </Space>
         ) : (
-          "-"
+          <Typography.Text type="secondary">-</Typography.Text>
         ),
-    },
-    {
-      title: "创建人",
-      key: "creator",
-      render: (_, record) => record.createdBy.displayName || record.createdBy.username,
     },
     {
       title: "我的权限",
       key: "permission",
-      width: 100,
+      width: 80,
       render: (_, record) => <PermissionTag permission={record.myPermission} />,
     },
     {
-      title: "更新时间",
-      dataIndex: "updatedAt",
-      width: 170,
-      render: (value: string) => (
-        <Typography.Text type="secondary">{formatDateTime(value)}</Typography.Text>
+      // 两行：创建人 / 最近更新时间（紧凑格式，悬停看完整时间）
+      title: "创建 / 更新",
+      key: "creator-updated",
+      width: 108,
+      render: (_, record) => (
+        <span className="tt-term-cell-text">
+          <Typography.Text ellipsis style={{ maxWidth: "100%" }}>
+            {record.createdBy.displayName || record.createdBy.username}
+          </Typography.Text>
+          <Tooltip title={formatDateTime(record.updatedAt)}>
+            <Typography.Text className="tt-term-cell-user" type="secondary">
+              {formatShortDateTime(record.updatedAt)}
+            </Typography.Text>
+          </Tooltip>
+        </span>
       ),
     },
     {
       title: "操作",
       key: "actions",
-      width: 190,
+      width: 186,
+      // 窗口较窄、表格横向滚动时操作列固定在右侧，「连接」始终可见
+      fixed: "right",
       render: (_, record) => (
-        <Space size={0}>
+        <Space size={4}>
           <Button
             icon={<PoweroffOutlined />}
             size="small"
-            type="link"
+            type="primary"
             onClick={() => openTerminal(record)}
           >
             连接
           </Button>
-          <Button icon={<EyeOutlined />} size="small" type="link" onClick={() => setDetail(record)}>
-            详情
-          </Button>
-          {record.myPermission === "rw" ? (
+          <Tooltip title="详情">
             <Button
-              icon={<EditOutlined />}
+              aria-label="详情"
+              icon={<EyeOutlined />}
               size="small"
-              type="link"
-              onClick={() => {
-                setEditing(record);
-                setFormOpen(true);
-              }}
-            >
-              编辑
-            </Button>
+              type="text"
+              onClick={() => setDetail(record)}
+            />
+          </Tooltip>
+          {record.myPermission === "rw" ? (
+            <Tooltip title="编辑">
+              <Button
+                aria-label="编辑"
+                icon={<EditOutlined />}
+                size="small"
+                type="text"
+                onClick={() => openEditForm(record)}
+              />
+            </Tooltip>
           ) : null}
           {record.canDelete ? (
-            <Button
-              danger
-              icon={<DeleteOutlined />}
-              size="small"
-              type="link"
-              onClick={() => handleDelete(record)}
-            >
-              删除
-            </Button>
+            <Tooltip title="删除">
+              <Button
+                aria-label="删除"
+                danger
+                icon={<DeleteOutlined />}
+                size="small"
+                type="text"
+                onClick={() => handleDelete(record)}
+              />
+            </Tooltip>
           ) : null}
         </Space>
       ),
@@ -189,8 +248,11 @@ export function TerminalListPage() {
   function renderEmpty(): ReactNode {
     if (!currentTeam) {
       return (
-        <Empty description={teams.length === 0 ? "你还没有加入任何团队" : "请先选择一个团队"}>
-          <Button type="primary" onClick={() => navigate("/teams")}>
+        <Empty
+          description={teams.length === 0 ? "你还没有加入任何团队" : "请先选择一个团队"}
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+        >
+          <Button type="primary" onClick={() => void navigate("/teams")}>
             去「我的团队」{teams.length === 0 ? "创建" : "选择"}团队
           </Button>
         </Empty>
@@ -198,75 +260,97 @@ export function TerminalListPage() {
     }
     if (terminals.length === 0) {
       return (
-        <Empty description="这个团队还没有终端">
-          <Button
-            icon={<PlusOutlined />}
-            type="primary"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-          >
+        <Empty description="这个团队还没有终端" image={Empty.PRESENTED_IMAGE_SIMPLE}>
+          <Button icon={<PlusOutlined />} type="primary" onClick={openCreateForm}>
             新建终端
           </Button>
         </Empty>
       );
     }
     return (
-      <Empty description="没有符合筛选条件的终端">
+      <Empty description="没有符合筛选条件的终端" image={Empty.PRESENTED_IMAGE_SIMPLE}>
         <Button onClick={() => setFilter(EMPTY_FILTER)}>清除筛选</Button>
       </Empty>
     );
   }
 
-  return (
-    <div style={{ padding: 24, height: "100%" }}>
-      <Flex align="center" justify="space-between" style={{ marginBottom: 16 }} wrap="wrap">
-        <Space>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            终端
-          </Typography.Title>
-          {currentTeam ? (
-            <Typography.Text type="secondary">{currentTeam.name}</Typography.Text>
-          ) : null}
-        </Space>
-        <Button
-          disabled={!currentTeam}
-          icon={<PlusOutlined />}
-          type="primary"
-          onClick={() => {
-            setEditing(null);
-            setFormOpen(true);
-          }}
-        >
-          新建终端
-        </Button>
-      </Flex>
-      {terminals.length > 0 ? (
-        <div style={{ marginBottom: 16 }}>
-          <TerminalFilterBar onChange={setFilter} tags={tags} value={filter} />
-        </div>
+  const subtitle = currentTeam ? (
+    <>
+      <span>
+        团队 <b>{currentTeam.name}</b>
+      </span>
+      <span className="tt-dot-sep">·</span>
+      <span>共 {terminals.length} 个终端</span>
+      {tags.length > 0 ? (
+        <>
+          <span className="tt-dot-sep">·</span>
+          <span>{tags.length} 个标签</span>
+        </>
       ) : null}
-      {currentTeam && filtered.length > 0 ? (
-        <Table<Terminal>
-          columns={columns}
-          dataSource={filtered}
-          loading={loading}
-          onRow={(record) => ({
-            onDoubleClick: () => openTerminal(record),
-            style: { cursor: "pointer" },
-          })}
-          pagination={{
-            pageSize: 20,
-            showSizeChanger: false,
-            showTotal: (total) => `共 ${total} 条`,
-          }}
-          rowKey="id"
-          size="middle"
-        />
-      ) : (
-        <div style={{ padding: "48px 0" }}>{renderEmpty()}</div>
-      )}
+      {terminals.length > 0 ? (
+        <>
+          <span className="tt-dot-sep">·</span>
+          <span>双击任意一行可直接连接</span>
+        </>
+      ) : null}
+    </>
+  ) : (
+    "请先选择一个团队"
+  );
+
+  // 加载团队或终端列表时用表格的 loading 态占位，避免先闪一下空状态。
+  const showTable = teamsLoading || (currentTeam !== null && (filtered.length > 0 || loading));
+
+  return (
+    <div className="tt-page">
+      <PageHeader
+        extra={
+          <Button
+            disabled={!currentTeam}
+            icon={<PlusOutlined />}
+            type="primary"
+            onClick={openCreateForm}
+          >
+            新建终端
+          </Button>
+        }
+        subtitle={subtitle}
+        title="终端"
+      />
+      <div className="tt-stack">
+        {terminals.length > 0 ? (
+          <Card className="tt-card tt-toolbar">
+            <TerminalFilterBar onChange={setFilter} tags={tags} value={filter} />
+          </Card>
+        ) : null}
+        {showTable ? (
+          <Card className="tt-card tt-card--flush" styles={{ body: { padding: 0 } }}>
+            <Table<Terminal>
+              className="tt-table"
+              columns={columns}
+              dataSource={currentTeam ? filtered : []}
+              loading={loading || teamsLoading}
+              onRow={(record) => ({
+                onDoubleClick: () => openTerminal(record),
+                className: "tt-row-clickable",
+              })}
+              pagination={{
+                pageSize: 20,
+                showSizeChanger: false,
+                showTotal: (total) => `共 ${total} 条`,
+              }}
+              rowKey="id"
+              scroll={{ x: MIN_TABLE_WIDTH }}
+              size="middle"
+              tableLayout="fixed"
+            />
+          </Card>
+        ) : (
+          <Card className="tt-card" styles={{ body: { padding: 0 } }}>
+            <div className="tt-empty">{renderEmpty()}</div>
+          </Card>
+        )}
+      </div>
       <TerminalDetailDrawer
         onClose={() => setDetail(null)}
         onConnect={(terminal) => {

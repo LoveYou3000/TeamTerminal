@@ -6,14 +6,30 @@ import { Tag } from "antd";
 
 export function PermissionTag({ permission }: { permission: PermissionLevel }) {
   if (permission === "rw") {
-    return <Tag color="green">{PERMISSION_LABELS.rw}</Tag>;
+    return (
+      <Tag bordered={false} color="success">
+        {PERMISSION_LABELS.rw}
+      </Tag>
+    );
   }
-  return <Tag color="default">{PERMISSION_LABELS.ro}</Tag>;
+  return (
+    <Tag bordered={false} color="default">
+      {PERMISSION_LABELS.ro}
+    </Tag>
+  );
 }
 
 export function RoleTag({ role }: { role: TeamRole }) {
   if (role === "admin") {
-    return <Tag color="gold">{TEAM_ROLE_LABELS.admin}</Tag>;
+    return (
+      <Tag bordered={false} color="warning">
+        {TEAM_ROLE_LABELS.admin}
+      </Tag>
+    );
   }
-  return <Tag color="blue">{TEAM_ROLE_LABELS.member}</Tag>;
+  return (
+    <Tag bordered={false} color="processing">
+      {TEAM_ROLE_LABELS.member}
+    </Tag>
+  );
 }

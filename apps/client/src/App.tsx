@@ -15,6 +15,7 @@ import { TerminalListPage } from "./pages/TerminalListPage";
 import { TerminalPage } from "./pages/TerminalPage";
 import { AppStateProvider } from "./state/AppStateContext";
 import { RequireSession } from "./state/SessionContext";
+import { CLIENT_THEME } from "./theme";
 
 export function App({ bootUser }: { bootUser: UserPublic | null }) {
   const router = useMemo(
@@ -43,7 +44,7 @@ export function App({ bootUser }: { bootUser: UserPublic | null }) {
 
   return (
     <AppStateProvider initialUser={bootUser}>
-      <AppThemeProvider>
+      <AppThemeProvider theme={CLIENT_THEME}>
         {SERVER_CONFIG.ok ? (
           <RouterProvider router={router} />
         ) : (

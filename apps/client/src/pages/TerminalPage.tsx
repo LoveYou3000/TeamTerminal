@@ -7,21 +7,54 @@
 
 import {
   ArrowLeftOutlined,
+  CodeOutlined,
   PoweroffOutlined,
   ReloadOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import type { SshEvent, Terminal as TerminalInfo } from "@tt/shared";
-import { PERMISSION_LABELS } from "@tt/shared";
 import { FitAddon } from "@xterm/addon-fit";
-import { Terminal } from "@xterm/xterm";
-import { Alert, App, Button, Flex, Space, Spin, Tag, Typography } from "antd";
+import { type ITheme, Terminal } from "@xterm/xterm";
+import { Alert, App, Button, Space, Spin, Tag, Typography } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { getApi } from "../api/session";
+import { PermissionTag } from "../components/Badges";
 import { chooseSshTransport, newSessionId } from "../ssh";
 
 type Phase = "connecting" | "connected" | "closed";
+
+const STATUS_LABELS: Record<Phase, string> = {
+  connecting: "正在连接…",
+  connected: "已连接",
+  closed: "已断开",
+};
+
+/** 终端配色（深色），背景色与 styles.css 的 --tt-term-bg 一致。 */
+const TERM_BG = "#0d1117";
+const XTERM_THEME: ITheme = {
+  background: TERM_BG,
+  foreground: "#c9d1d9",
+  cursor: "#58a6ff",
+  cursorAccent: TERM_BG,
+  selectionBackground: "rgba(56, 139, 253, 0.4)",
+  black: "#484f58",
+  red: "#ff7b72",
+  green: "#7ee787",
+  yellow: "#e3b341",
+  blue: "#79c0ff",
+  magenta: "#d2a8ff",
+  cyan: "#56d4dd",
+  white: "#b1bac4",
+  brightBlack: "#6e7681",
+  brightRed: "#ffa197",
+  brightGreen: "#56d364",
+  brightYellow: "#e3b341",
+  brightBlue: "#a5d6ff",
+  brightMagenta: "#dcbdfb",
+  brightCyan: "#b3f0ff",
+  brightWhite: "#f0f6fc",
+};
 
 /**
  * 让终端填满容器。FitAddon 按小数行高算行数，而渲染时每行像素会取整，
@@ -237,9 +270,11 @@ export function TerminalPage() {
     }
     const term = new Terminal({
       cursorBlink: true,
-      fontFamily: "'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace",
+      fontFamily:
+        "'JetBrains Mono', 'SF Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace",
       fontSize: 13,
       scrollback: 5000,
+      theme: XTERM_THEME,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -321,52 +356,56 @@ export function TerminalPage() {
     void connect();
   }
 
-  const permissionTag = meta ? (
-    <Tag color={meta.myPermission === "rw" ? "green" : "default"}>
-      {PERMISSION_LABELS[meta.myPermission]}
-    </Tag>
-  ) : null;
-
   return (
-    <div style={{ height: "100%", display: "flex", flexDirection: "column", position: "relative" }}>
-      <Flex
-        align="center"
-        justify="space-between"
-        gap={12}
-        style={{
-          padding: "10px 16px",
-          borderBottom: "1px solid rgba(5,5,5,0.06)",
-          background: "#fff",
-          flexWrap: "wrap",
-        }}
-      >
-        <Space>
-          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/")}>
-            返回
-          </Button>
-          <Typography.Title level={4} style={{ margin: 0 }}>
+    <div className="tt-term">
+      <div className="tt-term-header">
+        <div className="tt-term-header-main">
+          <Button
+            aria-label="返回"
+            icon={<ArrowLeftOutlined />}
+            onClick={() => void navigate("/")}
+          />
+          <span className="tt-term-icon">
+            <CodeOutlined />
+          </span>
+          <Typography.Title className="tt-term-title" level={5}>
             {meta?.name ?? "终端"}
           </Typography.Title>
           {meta ? (
             <>
-              <Typography.Text type="secondary">{`${meta.address}:${meta.port}`}</Typography.Text>
-              <Tag icon={<UserOutlined />}>{meta.username}</Tag>
-              {permissionTag}
+              <Typography.Text code>{`${meta.address}:${meta.port}`}</Typography.Text>
+              <Tag bordered={false} icon={<UserOutlined />}>
+                {meta.username}
+              </Tag>
+              <PermissionTag permission={meta.myPermission} />
             </>
           ) : null}
-        </Space>
+        </div>
         <Space>
-          <Button icon={<PoweroffOutlined />} onClick={handleDisconnect}>
+          <span className={`tt-status tt-status--${phase}`}>
+            <span className="tt-status-dot" />
+            {STATUS_LABELS[phase]}
+          </span>
+          <Button
+            disabled={phase !== "connected"}
+            icon={<PoweroffOutlined />}
+            onClick={handleDisconnect}
+          >
             断开
           </Button>
-          <Button icon={<ReloadOutlined />} onClick={handleReconnect}>
+          <Button
+            disabled={phase === "connecting"}
+            icon={<ReloadOutlined />}
+            onClick={handleReconnect}
+          >
             重新连接
           </Button>
         </Space>
-      </Flex>
-      {error ? <Alert showIcon type="error" message={error} style={{ borderRadius: 0 }} /> : null}
+      </div>
+      {error ? <Alert banner showIcon type="error" message={error} /> : null}
       {phase === "closed" ? (
         <Alert
+          banner
           showIcon
           type="warning"
           message={`连接已断开：${closedMessage || "未知原因"}`}
@@ -375,32 +414,15 @@ export function TerminalPage() {
               重新连接
             </Button>
           }
-          style={{ borderRadius: 0 }}
         />
       ) : null}
       {phase === "connecting" ? (
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: 64,
-            display: "flex",
-            justifyContent: "center",
-            pointerEvents: "none",
-            zIndex: 10,
-          }}
-        >
-          <Space>
-            <Spin size="small" />
-            <Typography.Text type="secondary">正在连接…</Typography.Text>
-          </Space>
+        <div className="tt-term-overlay">
+          <Spin size="small" />
+          <span>正在连接…</span>
         </div>
       ) : null}
-      <div
-        ref={hostRef}
-        style={{ flex: 1, minHeight: 0, padding: 8, background: "#000", overflow: "hidden" }}
-      />
+      <div ref={hostRef} className="tt-term-host" />
     </div>
   );
 }

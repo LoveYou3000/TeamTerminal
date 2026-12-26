@@ -1,10 +1,18 @@
-/** 全局布局：左侧边栏（团队切换器 + 菜单 + 用户菜单）与内容区。 */
+/** 全局布局：左侧边栏（品牌区 + 团队切换器 + 菜单 + 用户菜单）与内容区。 */
 
-import { CodeOutlined, LogoutOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
-import { App, Avatar, Button, Dropdown, Layout, Menu, Select, Space, Typography } from "antd";
+import {
+  CodeOutlined,
+  DownOutlined,
+  KeyOutlined,
+  LogoutOutlined,
+  TeamOutlined,
+} from "@ant-design/icons";
+import { App, Dropdown, Layout, Menu, Typography } from "antd";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { forgetToken, getApi } from "../api/session";
 import { useSession } from "../state/SessionContext";
+import { AppLogo } from "./AppLogo";
+import { NameAvatar } from "./NameAvatar";
 
 const { Sider, Content } = Layout;
 
@@ -12,7 +20,8 @@ export function AppLayout() {
   const { message, modal } = App.useApp();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, setUser, teams, teamsLoading, currentTeamId, switchTeam } = useSession();
+  const { user, setUser, teams, teamsLoading, currentTeam, currentTeamId, switchTeam } =
+    useSession();
 
   const selectedKey = location.pathname.startsWith("/teams")
     ? "/teams"
@@ -34,7 +43,7 @@ export function AppLayout() {
 
   const userMenu = {
     items: [
-      { key: "me", icon: <UserOutlined />, label: "修改密码" },
+      { key: "me", icon: <KeyOutlined />, label: "修改密码" },
       { type: "divider" as const },
       { key: "logout", icon: <LogoutOutlined />, label: "退出登录", danger: true },
     ],
@@ -53,72 +62,102 @@ export function AppLayout() {
     },
   };
 
-  return (
-    <Layout style={{ height: "100vh" }}>
-      <Sider width={220} style={{ display: "flex", flexDirection: "column" }}>
-        <div
-          style={{
-            height: "100%",
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          <div style={{ padding: "16px 16px 4px" }}>
-            <Typography.Text style={{ color: "rgba(255,255,255,0.45)", fontSize: 12 }}>
-              当前团队
+  const teamMenu = {
+    items: [
+      ...teams.map((team) => ({
+        key: team.id,
+        icon: <NameAvatar name={team.name} size={22} />,
+        label: (
+          <span className="tt-team-option">
+            <span className="tt-team-option-name">{team.name}</span>
+            <Typography.Text type="secondary" className="tt-team-option-meta">
+              {team.terminalCount} 个终端
             </Typography.Text>
-            <Select
-              loading={teamsLoading}
-              onChange={(teamId: string) => {
-                switchTeam(teamId);
-                navigate("/");
-              }}
-              options={teams.map((team) => ({
-                value: team.id,
-                label: team.name,
-              }))}
-              placeholder={teams.length === 0 ? "还没有团队" : "选择团队"}
-              size="small"
-              style={{ marginTop: 4, width: "100%" }}
-              value={currentTeamId ?? undefined}
-            />
-            {teams.length === 0 ? (
-              <Button
-                block
-                size="small"
-                style={{ marginTop: 8 }}
-                type="dashed"
-                onClick={() => navigate("/teams")}
-              >
-                去创建团队
-              </Button>
-            ) : null}
+          </span>
+        ),
+      })),
+      ...(teams.length > 0
+        ? [{ type: "divider" as const }, { key: "manage", label: "管理团队" }]
+        : []),
+    ],
+    selectable: true,
+    selectedKeys: currentTeamId ? [currentTeamId] : [],
+    onClick: ({ key }: { key: string }) => {
+      if (key === "manage") {
+        void navigate("/teams");
+        return;
+      }
+      switchTeam(key);
+      void navigate("/");
+    },
+  };
+
+  const displayName = user.displayName || user.username;
+
+  return (
+    <Layout className="tt-shell" style={{ height: "100vh" }}>
+      <Sider className="tt-sider" width={236}>
+        <div className="tt-sider-inner">
+          <div className="tt-sider-brand">
+            <AppLogo />
+            <div>
+              <div className="tt-sider-brand-name">TeamTerminal</div>
+              <div className="tt-sider-brand-sub">团队远程终端</div>
+            </div>
           </div>
+
+          {teams.length > 0 ? (
+            <Dropdown menu={teamMenu} placement="bottomLeft" trigger={["click"]}>
+              <button className="tt-team-switcher" type="button">
+                <NameAvatar name={currentTeam?.name ?? "?"} size={32} />
+                <span className="tt-team-switcher-text">
+                  <span className="tt-team-switcher-label">当前团队</span>
+                  <span className="tt-team-switcher-name">{currentTeam?.name}</span>
+                </span>
+                <DownOutlined className="tt-team-switcher-arrow" />
+              </button>
+            </Dropdown>
+          ) : (
+            <button
+              className="tt-team-switcher"
+              onClick={() => void navigate("/teams")}
+              type="button"
+            >
+              <NameAvatar name="?" size={32} />
+              <span className="tt-team-switcher-text">
+                <span className="tt-team-switcher-label">当前团队</span>
+                <span className="tt-team-switcher-name">
+                  {teamsLoading ? "加载中…" : "还没有团队，去创建"}
+                </span>
+              </span>
+            </button>
+          )}
+
           <Menu
             items={[
               { key: "/", icon: <CodeOutlined />, label: "终端" },
               { key: "/teams", icon: <TeamOutlined />, label: "我的团队" },
             ]}
             mode="inline"
-            onClick={({ key }) => navigate(key)}
+            onClick={({ key }) => void navigate(key)}
             selectedKeys={[selectedKey]}
             style={{ flex: 1, borderInlineEnd: "none" }}
             theme="dark"
           />
-          <div style={{ padding: 12, borderTop: "1px solid rgba(255,255,255,0.1)" }}>
-            <Dropdown menu={userMenu} placement="topLeft" trigger={["click"]}>
-              <Space style={{ cursor: "pointer", width: "100%" }}>
-                <Avatar icon={<UserOutlined />} size="small" />
-                <Typography.Text style={{ color: "rgba(255,255,255,0.85)" }}>
-                  {user.displayName || user.username}
-                </Typography.Text>
-              </Space>
-            </Dropdown>
-          </div>
+
+          <Dropdown menu={userMenu} placement="topLeft" trigger={["click"]}>
+            <button className="tt-sider-user" type="button">
+              <NameAvatar name={displayName} shape="circle" size={34} />
+              <span className="tt-sider-user-text">
+                <span className="tt-sider-user-name">{displayName}</span>
+                <span className="tt-sider-user-sub">@{user.username}</span>
+              </span>
+            </button>
+          </Dropdown>
         </div>
       </Sider>
-      <Layout>
-        <Content style={{ height: "100%", overflow: "auto" }}>
+      <Layout className="tt-main">
+        <Content className="tt-content">
           <Outlet />
         </Content>
       </Layout>

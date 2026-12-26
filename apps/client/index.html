@@ -3,8 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
     <link rel="icon" type="image/png" href="./src/assets/icon.png" />
     <title>TeamTerminal</title>
+    <!--
+      不要在这里写内联 <style> 或 <script>：Tauri 构建时会给它们加 nonce 并写进 CSP，
+      而 CSP 里一旦出现 nonce，'unsafe-inline' 就会失效，antd 运行时注入的样式会被全部拦截。
+    -->
   </head>
   <body>
     <div id="root"></div>

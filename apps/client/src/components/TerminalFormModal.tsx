@@ -6,7 +6,7 @@
 import type { Terminal, TerminalInput } from "@tt/shared";
 import { collectZodIssues, terminalInputSchema } from "@tt/shared";
 import { TagSelect } from "@tt/ui";
-import { App, Form, Input, InputNumber, Modal, Radio, Typography } from "antd";
+import { Alert, App, Form, Input, InputNumber, Modal, Radio } from "antd";
 import { useEffect, useState } from "react";
 import { getApi } from "../api/session";
 
@@ -208,11 +208,7 @@ export function TerminalFormModal({
           <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} placeholder="可选" />
         </Form.Item>
       </Form>
-      {formError ? (
-        <Typography.Text style={{ paddingLeft: 8 }} type="danger">
-          {formError}
-        </Typography.Text>
-      ) : null}
+      {formError ? <Alert showIcon type="error" message={formError} /> : null}
     </Modal>
   );
 }

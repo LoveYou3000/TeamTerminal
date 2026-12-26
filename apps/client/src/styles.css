@@ -1,4 +1,41 @@
-/* 全局基础样式 */
+/* 全局样式：设计变量、基础样式、侧边栏、页头与卡片、登录页、终端页。 */
+
+/* ========== 设计变量（与 theme.ts 的 antd token 保持一致） ========== */
+
+:root {
+  color-scheme: light;
+  --tt-font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --tt-font-mono:
+    "JetBrains Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --tt-primary: #2563eb;
+  --tt-text: #0f172a;
+  --tt-text-secondary: #64748b;
+  --tt-text-tertiary: #94a3b8;
+  --tt-bg: #f3f5f9;
+  --tt-surface: #ffffff;
+  --tt-border: #e4e8ee;
+  --tt-border-light: #eef1f5;
+  --tt-hover: #f3f7ff;
+
+  --tt-sider-bg: #0f172a;
+  --tt-sider-text: rgba(255, 255, 255, 0.68);
+  --tt-sider-text-muted: rgba(255, 255, 255, 0.45);
+  --tt-sider-border: rgba(255, 255, 255, 0.1);
+  --tt-sider-hover: rgba(255, 255, 255, 0.06);
+
+  --tt-term-bg: #0d1117;
+
+  --tt-radius: 8px;
+  --tt-radius-lg: 12px;
+  --tt-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --tt-shadow-md: 0 12px 28px -8px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.05);
+  --tt-shadow-lg: 0 24px 60px -16px rgba(15, 23, 42, 0.24), 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+/* ========== 基础 ========== */
 
 html,
 body,
@@ -6,10 +43,939 @@ body,
   height: 100%;
 }
 
+html {
+  background: var(--tt-bg);
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
+  color: var(--tt-text);
+  font-family: var(--tt-font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
+
+/* 项目自己的元素统一 border-box，min-height + padding 才不会撑出滚动条 */
+[class*="tt-"] {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: rgba(37, 99, 235, 0.18);
+}
+
+/* 滚动条：细圆角、半透明，悬停加深（不要写 scrollbar-width，Chromium 下会让下面的样式失效） */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(15, 23, 42, 0.32);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ========== 品牌标与头像 ========== */
+
+.tt-brand-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-family: var(--tt-font-mono);
+  font-weight: 700;
+  letter-spacing: -0.08em;
+  line-height: 1;
+  background: linear-gradient(140deg, #4f8ef7 0%, #2563eb 55%, #1d4ed8 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 8px 18px -8px rgba(37, 99, 235, 0.7);
+  user-select: none;
+}
+
+.tt-name-avatar {
+  flex: none;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  user-select: none;
+}
+
+/* ========== 外层布局 ========== */
+
+/* antd <App> 的根节点默认没有高度，撑满后各页面才能按 100% 计算高度 */
+#root > .ant-app {
+  height: 100%;
+}
+
+.tt-shell {
+  height: 100%;
+}
+
+.tt-content {
+  height: 100%;
+  overflow: auto;
+}
+
+/* ========== 侧边栏 ========== */
+
+#root .tt-sider {
+  background:
+    radial-gradient(90% 40% at 0% 0%, rgba(37, 99, 235, 0.38) 0%, rgba(37, 99, 235, 0) 100%),
+    var(--tt-sider-bg);
+}
+
+.tt-sider-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.tt-sider-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 20px 18px;
+}
+
+.tt-sider-brand-name {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.tt-sider-brand-sub {
+  margin-top: 2px;
+  color: var(--tt-sider-text-muted);
+  font-size: 12px;
+}
+
+/* 团队切换器 */
+.tt-team-switcher {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 24px);
+  margin: 0 12px 10px;
+  padding: 10px 12px;
+  color: var(--tt-sider-text);
+  font: inherit;
+  text-align: left;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--tt-sider-border);
+  border-radius: var(--tt-radius-lg);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+
+.tt-team-switcher:hover {
+  background: var(--tt-sider-hover);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.tt-team-switcher:focus-visible {
+  outline: 2px solid var(--tt-primary);
+  outline-offset: 2px;
+}
+
+.tt-team-switcher-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tt-team-switcher-label {
+  color: var(--tt-sider-text-muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.tt-team-switcher-name {
+  overflow: hidden;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-team-switcher-arrow {
+  flex: none;
+  color: var(--tt-sider-text-muted);
+  font-size: 10px;
+}
+
+/* 切换器下拉里的团队选项 */
+.tt-team-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 200px;
+}
+
+.tt-team-option-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-team-option-meta {
+  font-size: 12px;
+}
+
+/* 底部用户卡片 */
+.tt-sider-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 24px);
+  margin: 8px 12px 12px;
+  padding: 10px 12px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--tt-radius-lg);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.tt-sider-user:hover {
+  background: var(--tt-sider-hover);
+}
+
+.tt-sider-user:focus-visible {
+  outline: 2px solid var(--tt-primary);
+  outline-offset: 2px;
+}
+
+.tt-sider-user-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tt-sider-user-name {
+  overflow: hidden;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-sider-user-sub {
+  overflow: hidden;
+  color: var(--tt-sider-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ========== 页面骨架 ========== */
+
+.tt-page {
+  min-height: 100%;
+  padding: 24px 28px 40px;
+  animation: tt-fade-up 0.28s cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
+.tt-page--narrow {
+  max-width: 1000px;
+}
+
+/* 居中的加载 / 提示状态 */
+.tt-page--center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--tt-text-secondary);
+}
+
+.tt-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.tt-page-header-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tt-page-header-text {
+  min-width: 0;
+}
+
+.tt-page-header h4.tt-page-title {
+  margin: 0;
+  color: var(--tt-text);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.tt-page-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--tt-text-secondary);
+  font-size: 13px;
+}
+
+.tt-page-subtitle b {
+  color: var(--tt-text);
+  font-weight: 600;
+}
+
+.tt-page-subtitle .tt-dot-sep {
+  color: var(--tt-text-tertiary);
+}
+
+.tt-page-header-extra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+/* 纵向堆叠的内容块之间留间距 */
+.tt-stack > * + * {
+  margin-top: 16px;
+}
+
+/* ========== 卡片与表格 ========== */
+
+#root .tt-card {
+  border: 1px solid var(--tt-border);
+  box-shadow: var(--tt-shadow-sm);
+}
+
+#root .tt-card > .ant-card-head {
+  border-bottom: 1px solid var(--tt-border-light);
+}
+
+/* 表格直接贴在卡片里，由卡片提供边框和圆角 */
+.tt-card--flush {
+  overflow: hidden;
+}
+
+#root .tt-card--flush .ant-table-wrapper .ant-table-pagination.ant-table-pagination {
+  margin: 16px;
+}
+
+#root .tt-toolbar > .ant-card-body {
+  padding: 12px 16px;
+}
+
+#root .tt-table .ant-table-thead > tr > th {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+#root .tt-table .ant-table-tbody > tr > td {
+  border-color: var(--tt-border-light);
+}
+
+.tt-table .tt-row-clickable {
+  cursor: pointer;
+}
+
+/* 终端图标：名称前面的蓝色小方块 */
+.tt-term-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  color: var(--tt-primary);
+  font-size: 14px;
+  background: rgba(37, 99, 235, 0.09);
+  border-radius: var(--tt-radius);
+}
+
+.tt-term-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tt-term-cell-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 名称下方的备注：单行省略，宽度由所在列决定 */
+.tt-term-cell-notes {
+  font-size: 12px;
+}
+
+/* 地址下方的登录用户名 */
+.tt-term-cell-user {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.tt-term-cell-user .anticon {
+  margin-right: 4px;
+}
+
+.tt-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+/* ========== 空状态 ========== */
+
+.tt-empty {
+  padding: 64px 24px;
+  text-align: center;
+}
+
+.tt-empty .ant-empty-description {
+  color: var(--tt-text-secondary);
+}
+
+/* ========== 登录页 / 配置错误页 ========== */
+
+.tt-login {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 24px;
+  overflow: hidden;
+  background: #edf1f8;
+}
+
+/* 渐变光斑 */
+.tt-login::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background:
+    radial-gradient(55% 55% at 12% 0%, rgba(37, 99, 235, 0.2) 0%, rgba(37, 99, 235, 0) 100%),
+    radial-gradient(45% 45% at 100% 100%, rgba(14, 165, 233, 0.18) 0%, rgba(14, 165, 233, 0) 100%),
+    linear-gradient(180deg, #f7f9fd 0%, #edf1f8 100%);
+}
+
+/* 淡网格，向四周渐隐 */
+.tt-login::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+  -webkit-mask-image: radial-gradient(65% 60% at 50% 45%, #000 10%, transparent 100%);
+  mask-image: radial-gradient(65% 60% at 50% 45%, #000 10%, transparent 100%);
+}
+
+.tt-login-card {
+  position: relative;
+  z-index: 1;
+  width: 420px;
+  padding: 40px 40px 24px;
+  background: var(--tt-surface);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 20px;
+  box-shadow: var(--tt-shadow-lg);
+  animation: tt-fade-up 0.4s cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
+.tt-login-card--shake {
+  animation: tt-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.tt-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 28px;
+}
+
+.tt-login-name {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.tt-login-slogan {
+  margin-top: 3px;
+  color: var(--tt-text-secondary);
+  font-size: 13px;
+}
+
+.tt-login-heading {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.tt-login-hint {
+  margin-top: 4px;
+  margin-bottom: 24px;
+  color: var(--tt-text-secondary);
+}
+
+.tt-login-error {
+  margin-bottom: 16px;
+}
+
+.tt-login-footer {
+  margin-top: 24px;
+  color: var(--tt-text-tertiary);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ========== 终端页 ========== */
+
+.tt-term {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--tt-term-bg);
+}
+
+.tt-term-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--tt-surface);
+  border-bottom: 1px solid var(--tt-border);
+}
+
+.tt-term-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tt-term-header h5.tt-term-title {
+  margin: 0;
+  color: var(--tt-text);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+}
+
+/* 连接状态：小圆点 + 文字 */
+.tt-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--tt-text-secondary);
+  font-size: 12px;
+  line-height: 22px;
+  background: #f1f5f9;
+  border-radius: 999px;
+}
+
+.tt-status-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--tt-text-tertiary);
+  border-radius: 50%;
+}
+
+.tt-status--connected .tt-status-dot {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+}
+
+.tt-status--connecting .tt-status-dot {
+  background: var(--tt-primary);
+  animation: tt-pulse 1s ease-in-out infinite;
+}
+
+.tt-status--closed .tt-status-dot {
+  background: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+/* 「正在连接」浮层：终端区域正中的深色玻璃胶囊 */
+.tt-term-overlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  color: #cbd5e1;
+  font-size: 13px;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  transform: translate(-50%, -50%);
+  backdrop-filter: blur(8px);
+}
+
+/* xterm 宿主：内边距会计入 fit 计算（见 fitToHost） */
+.tt-term-host {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 8px 10px 14px;
+  overflow: hidden;
+  background: var(--tt-term-bg);
+}
+
+/* ========== 我的团队 ========== */
+
+.tt-team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.tt-team-card {
+  height: 100%;
+  cursor: pointer;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+
+.tt-team-card--active {
+  border-color: rgba(37, 99, 235, 0.45);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.tt-team-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.tt-team-card-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tt-team-card-name {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-team-card-current {
+  flex: none;
+  padding: 1px 8px;
+  color: var(--tt-primary);
+  font-size: 12px;
+  line-height: 18px;
+  background: rgba(37, 99, 235, 0.09);
+  border-radius: 999px;
+}
+
+#root .tt-team-card-desc {
+  min-height: 40px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.tt-team-card-stats {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+  color: var(--tt-text-secondary);
+  font-size: 13px;
+}
+
+.tt-team-card-stats .anticon {
+  margin-right: 4px;
+  color: var(--tt-text-tertiary);
+}
+
+.tt-team-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tt-border-light);
+}
+
+.tt-team-card-hint {
+  font-size: 12px;
+}
+
+/* 「创建新团队」虚线卡片 */
+.tt-team-card--new {
+  color: var(--tt-text-secondary);
+  background: transparent;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+#root .tt-team-card--new > .ant-card-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 196px;
+  color: var(--tt-text-secondary);
+}
+
+.tt-team-card--new .anticon {
+  color: var(--tt-text-tertiary);
+  font-size: 18px;
+}
+
+/* 悬停：加 #root 提高优先级，盖过 antd Card 自带的 hoverable 效果 */
+#root .tt-team-card:hover {
+  border-color: #cfd8e3;
+  box-shadow: var(--tt-shadow-md);
+  transform: translateY(-2px);
+}
+
+#root .tt-team-card--active:hover {
+  border-color: rgba(37, 99, 235, 0.45);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+#root .tt-team-card--new:hover {
+  border-color: var(--tt-primary);
+  box-shadow: none;
+}
+
+#root .tt-team-card--new:hover > .ant-card-body,
+.tt-team-card--new:hover .anticon {
+  color: var(--tt-primary);
+}
+
+/* ========== 成员列表 ========== */
+
+.tt-member-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tt-member-cell-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.tt-member-username {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+/* ========== 个人中心 ========== */
+
+.tt-profile {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.tt-profile-name {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.tt-profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--tt-text-secondary);
+  font-size: 13px;
+}
+
+.tt-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 860px) {
+  .tt-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tt-about {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tt-about-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tt-about-name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tt-about-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ========== 终端详情抽屉 ========== */
+
+.tt-drawer-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+  background: linear-gradient(135deg, #f5f8ff 0%, #eef3fb 100%);
+  border: 1px solid #e3eaf5;
+  border-radius: var(--tt-radius-lg);
+}
+
+.tt-drawer-hero-text {
+  min-width: 0;
+}
+
+.tt-drawer-hero-name {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tt-drawer-hero-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+#root .tt-desc .ant-descriptions-item-label {
+  font-weight: 500;
+}
+
+/* ========== 动效 ========== */
+
+@keyframes tt-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes tt-shake {
+  10%,
+  90% {
+    transform: translateX(-1px);
+  }
+  20%,
+  80% {
+    transform: translateX(2px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-4px);
+  }
+  40%,
+  60% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes tt-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tt-page,
+  .tt-login-card,
+  .tt-team-card {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ========== xterm ========== */
 
 /* 终端滚动条：系统设置为「始终显示」时会出现浅色轨道，这里改成深色细条 */
 .xterm-viewport {

@@ -8,6 +8,7 @@ import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useState } from "react";
 import { getApi } from "../../api/session";
 import { RoleTag } from "../../components/Badges";
+import { NameAvatar } from "../../components/NameAvatar";
 import { formatDateTime } from "../../lib/format";
 import { useSession } from "../../state/SessionContext";
 
@@ -112,11 +113,26 @@ export function MembersPanel({ teamId }: { teamId: string }) {
   }
 
   const columns: ColumnsType<TeamMember> = [
-    { title: "用户名", dataIndex: "username" },
     {
-      title: "显示名",
-      dataIndex: "displayName",
-      render: (value: string, record) => value || record.username,
+      title: "成员",
+      key: "member",
+      render: (_, record) => {
+        const name = record.displayName || record.username;
+        const showHandle = record.displayName !== "" && record.displayName !== record.username;
+        return (
+          <span className="tt-member-cell">
+            <NameAvatar name={name} size={30} />
+            <span className="tt-member-cell-text">
+              <span>{name}</span>
+              {showHandle ? (
+                <Typography.Text className="tt-member-username" type="secondary">
+                  @{record.username}
+                </Typography.Text>
+              ) : null}
+            </span>
+          </span>
+        );
+      },
     },
     { title: "角色", key: "role", render: (_, record) => <RoleTag role={record.role} /> },
     {
@@ -151,12 +167,16 @@ export function MembersPanel({ teamId }: { teamId: string }) {
 
   return (
     <div>
-      <div style={{ marginBottom: 16 }}>
+      <div className="tt-toolbar-row">
+        <Typography.Text type="secondary">
+          共 {members.length} 位成员，成员账号由平台管理员创建
+        </Typography.Text>
         <Button icon={<PlusOutlined />} onClick={() => setAddOpen(true)} type="primary">
           添加成员
         </Button>
       </div>
       <Table<TeamMember>
+        className="tt-table"
         columns={columns}
         dataSource={members}
         loading={loading}

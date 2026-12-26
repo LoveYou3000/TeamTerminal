@@ -1,5 +1,6 @@
 /** 终端详情抽屉：展示全部字段；密码 / 私钥需点击「显示」才调接口获取。 */
 
+import { CodeOutlined, PoweroffOutlined } from "@ant-design/icons";
 import type { Terminal, TerminalCredential } from "@tt/shared";
 import { App, Button, Descriptions, Drawer, Space, Spin, Tag, Typography } from "antd";
 import { useState } from "react";
@@ -61,18 +62,45 @@ export function TerminalDetailDrawer({
   const isKey = (terminal?.authKind ?? "password") === "private_key";
 
   return (
-    <Drawer onClose={onClose} open={open} title={terminal?.name ?? "终端详情"} width={520}>
+    <Drawer
+      footer={
+        terminal ? (
+          <Button
+            block
+            icon={<PoweroffOutlined />}
+            size="large"
+            type="primary"
+            onClick={() => onConnect(terminal)}
+          >
+            连接
+          </Button>
+        ) : null
+      }
+      onClose={onClose}
+      open={open}
+      title="终端详情"
+      width={560}
+    >
       {terminal ? (
         <>
+          <div className="tt-drawer-hero">
+            <span className="tt-term-icon">
+              <CodeOutlined />
+            </span>
+            <div className="tt-drawer-hero-text">
+              <div className="tt-drawer-hero-name">{terminal.name}</div>
+              <Typography.Text className="tt-drawer-hero-sub" code>
+                {`${terminal.address}:${terminal.port}`}
+              </Typography.Text>
+            </div>
+          </div>
           <Descriptions
+            bordered
+            className="tt-desc"
             column={1}
+            // WebKit 的自动表格布局会把中文标签折成两行（「认证方 / 式」），这里固定不换行
+            labelStyle={{ whiteSpace: "nowrap" }}
             items={[
-              { key: "name", label: "名称", children: terminal.name },
-              {
-                key: "address",
-                label: "地址",
-                children: `${terminal.address}:${terminal.port}`,
-              },
               { key: "username", label: "用户名", children: terminal.username },
               {
                 key: "authKind",
@@ -117,9 +145,11 @@ export function TerminalDetailDrawer({
                 label: "标签",
                 children:
                   terminal.tags.length > 0 ? (
-                    <Space size={4} wrap>
+                    <Space size={[4, 4]} wrap>
                       {terminal.tags.map((tag) => (
-                        <Tag key={tag.id}>{tag.name}</Tag>
+                        <Tag bordered={false} key={tag.id}>
+                          {tag.name}
+                        </Tag>
                       ))}
                     </Space>
                   ) : (
@@ -141,11 +171,6 @@ export function TerminalDetailDrawer({
             ]}
             size="small"
           />
-          <div style={{ marginTop: 16, textAlign: "right" }}>
-            <Button type="primary" onClick={() => onConnect(terminal)}>
-              连接
-            </Button>
-          </div>
         </>
       ) : (
         <Spin />
