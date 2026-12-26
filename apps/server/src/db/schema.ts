@@ -1,0 +1,181 @@
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+/**
+ * 时间戳统一存 ISO 8601 UTC 字符串（按字典序即时间序）。
+ * 历史类表（audit_logs、terminal_access）不设外键，账号、团队、终端删除后历史仍然保留。
+ */
+
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  displayName: text("display_name").notNull().default(""),
+  isPlatformAdmin: integer("is_platform_admin", { mode: "boolean" }).notNull().default(false),
+  disabled: integer("disabled", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+/** 登录会话。只保存令牌的 SHA-256 哈希。 */
+export const authSessions = sqliteTable("auth_sessions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  kind: text("kind", { enum: ["web", "client"] }).notNull(),
+  expiresAt: text("expires_at").notNull(),
+  lastSeenAt: text("last_seen_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  userAgent: text("user_agent"),
+  ip: text("ip"),
+});
+
+export const teams = sqliteTable("teams", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  description: text("description").notNull().default(""),
+  createdById: text("created_by_id"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const teamMembers = sqliteTable(
+  "team_members",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["admin", "member"] }).notNull(),
+    joinedAt: text("joined_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.teamId, table.userId] })],
+);
+
+/** 终端：一条保存好的连接信息。密码或私钥只以加密后的形式保存。 */
+export const terminals = sqliteTable(
+  "terminals",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    address: text("address").notNull(),
+    port: integer("port").notNull(),
+    username: text("username").notNull(),
+    authKind: text("auth_kind", { enum: ["password", "private_key"] }).notNull(),
+    secretEnc: text("secret_enc").notNull(),
+    passphraseEnc: text("passphrase_enc"),
+    notes: text("notes").notNull().default(""),
+    createdById: text("created_by_id"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [index("terminals_team_idx").on(table.teamId)],
+);
+
+/** 标签按团队隔离。 */
+export const tags = sqliteTable(
+  "tags",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("tags_team_name_idx").on(table.teamId, table.name)],
+);
+
+export const terminalTags = sqliteTable(
+  "terminal_tags",
+  {
+    terminalId: text("terminal_id")
+      .notNull()
+      .references(() => terminals.id, { onDelete: "cascade" }),
+    tagId: text("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.terminalId, table.tagId] })],
+);
+
+/** 被提升为读写的授权。没有记录即默认只读；管理员和创建者的读写是隐含的，不在这里。 */
+export const permissions = sqliteTable(
+  "permissions",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    terminalId: text("terminal_id")
+      .notNull()
+      .references(() => terminals.id, { onDelete: "cascade" }),
+    grantedById: text("granted_by_id"),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.teamId, table.userId, table.terminalId] })],
+);
+
+/** 连接记录：谁在何时取了哪条终端的连接信息。 */
+export const terminalAccess = sqliteTable(
+  "terminal_access",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    teamId: text("team_id").notNull(),
+    teamName: text("team_name").notNull(),
+    /** 终端被删除后置空，记录本身保留。 */
+    terminalId: text("terminal_id"),
+    terminalName: text("terminal_name").notNull(),
+    permission: text("permission", { enum: ["ro", "rw"] }).notNull(),
+    clientInfo: text("client_info"),
+    ip: text("ip"),
+    startedAt: text("started_at").notNull(),
+    endedAt: text("ended_at"),
+  },
+  (table) => [
+    index("terminal_access_started_at_idx").on(table.startedAt),
+    index("terminal_access_terminal_idx").on(table.terminalId),
+  ],
+);
+
+export const auditLogs = sqliteTable(
+  "audit_logs",
+  {
+    id: text("id").primaryKey(),
+    actorId: text("actor_id"),
+    action: text("action").notNull(),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    /** JSON。 */
+    detail: text("detail"),
+    ip: text("ip"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("audit_logs_created_at_idx").on(table.createdAt),
+    index("audit_logs_action_idx").on(table.action),
+  ],
+);
+
+export type UserRow = typeof users.$inferSelect;
+export type AuthSessionRow = typeof authSessions.$inferSelect;
+export type TeamRow = typeof teams.$inferSelect;
+export type TeamMemberRow = typeof teamMembers.$inferSelect;
+export type TerminalRow = typeof terminals.$inferSelect;
+export type TagRow = typeof tags.$inferSelect;
+export type PermissionRow = typeof permissions.$inferSelect;
+export type TerminalAccessRow = typeof terminalAccess.$inferSelect;
+export type AuditLogRow = typeof auditLogs.$inferSelect;

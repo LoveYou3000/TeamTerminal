@@ -1,0 +1,22 @@
+{
+  "name": "@tt/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --hot src/dev.ts",
+    "start": "bun src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@tt/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.28",
+    "zod": "^4.1.8"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.11"
+  }
+}
