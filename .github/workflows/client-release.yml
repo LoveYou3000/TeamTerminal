@@ -1,7 +1,7 @@
 name: 客户端发布构建
 
-# 推送 client-v* 形式的 tag，或在 Actions 页面手动触发。
-# 产物作为 artifact 上传，不自动创建 Release。
+# 推送 client-v* 形式的 tag：六个平台都构建成功后，自动创建 Release 并附上安装包。
+# 也可以在 Actions 页面手动触发，此时只上传 artifact，不创建 Release。
 
 on:
   push:
@@ -90,3 +90,63 @@ jobs:
           name: TeamTerminal-${{ matrix.target }}
           path: out
           if-no-files-found: error
+
+  # 矩阵里每个平台各自创建 Release 会互相竞争，所以等全部构建完，在一个 job 里创建并统一上传
+  release:
+    name: 创建 Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/client-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 生成变更说明需要完整的历史和 tag
+          fetch-depth: 0
+
+      - name: 下载所有产物
+        uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: 汇总为 Release 附件
+        run: |
+          mkdir -p assets
+          # macos 里的 .app 是目录，dmg 里已经包含它；pacman 里是 PKGBUILD 和它的数据包，要本地 makepkg 才能安装。都不作为附件
+          find out -type f ! -path '*.app/*' ! -path '*/pacman/*' -exec mv {} assets/ \;
+          ls -l assets
+
+      - name: 生成变更说明
+        id: notes
+        run: |
+          tag="${{ github.ref_name }}"
+          # 上一个 client-v* tag 到本次 tag 之间的提交；没有上一个 tag 时列出全部提交
+          prev="$(git describe --tags --abbrev=0 --match 'client-v*' "${tag}^" 2>/dev/null || true)"
+          if [ -n "$prev" ]; then
+            range="${prev}..${tag}"
+          else
+            range="${tag}"
+          fi
+          {
+            echo "## 变更"
+            echo
+            git log --no-merges --pretty='- %s' "$range"
+            if [ -n "$prev" ]; then
+              echo
+              echo "**完整变更**: https://github.com/${{ github.repository }}/compare/${prev}...${tag}"
+            fi
+          } > notes.md
+          echo "name=Client ${tag#client-}" >> "$GITHUB_OUTPUT"
+          cat notes.md
+
+      - name: 创建 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ steps.notes.outputs.name }}
+          body_path: notes.md
+          files: assets/*
+          fail_on_unmatched_files: true

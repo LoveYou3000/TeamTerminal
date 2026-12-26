@@ -154,7 +154,7 @@ Linux 版本基于 glibc，可以直接在 Debian、Ubuntu 等 glibc 发行版�
 
 `bun run client:build` 在当前平台上构建安装包。Linux 上需要 Tauri 的系统依赖（`libwebkit2gtk-4.1-dev`、`libappindicator3-dev`、`librsvg2-dev`、`patchelf`），macOS 需要 Xcode 命令行工具，Windows 需要 WebView2。
 
-`.github/workflows/client-release.yml` 提供了六个目标的构建矩阵（Linux x64 / arm64、macOS x64 / arm64、Windows x64 / arm64）。推送 `client-v*` 形式的 tag，或在 Actions 页面手动触发，产物会作为 workflow artifact 上传。CI 用的是仓库里 `app.config.json` 的地址，触发前先确认它已经改成正式地址，否则构建会失败。
+`.github/workflows/client-release.yml` 提供了六个目标的构建矩阵（Linux x64 / arm64、macOS x64 / arm64、Windows x64 / arm64）。推送 `client-v*` 形式的 tag，或在 Actions 页面手动触发，产物会作为 workflow artifact 上传；推送 tag 时，六个平台全部构建成功后还会自动创建同名 Release，附上各平台的安装包，变更说明取自上一个 `client-v*` tag 之后的提交。CI 用的是仓库里 `app.config.json` 的地址，触发前先确认它已经改成正式地址，否则构建会失败。
 
 ## 部署建议
 
