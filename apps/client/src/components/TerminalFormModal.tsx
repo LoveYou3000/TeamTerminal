@@ -142,7 +142,18 @@ export function TerminalFormModal({
       title={editing ? `编辑终端：${terminal.name}` : "新建终端"}
       width={560}
     >
-      <Form form={form} labelCol={{ span: 5 }} layout="horizontal" wrapperCol={{ span: 18 }}>
+      <Form
+        form={form}
+        labelCol={{ span: 5 }}
+        layout="horizontal"
+        wrapperCol={{ span: 18 }}
+        onValuesChange={(changed) => {
+          // 密码和私钥是两种内容，切换认证方式时清掉，避免把私钥当密码提交。
+          if ("authKind" in changed) {
+            form.setFieldsValue({ secret: undefined, passphrase: undefined });
+          }
+        }}
+      >
         <Form.Item label="名称" name="name" rules={[{ required: true, message: "请输入终端名称" }]}>
           <Input placeholder="例如：生产网 Web-1" />
         </Form.Item>
@@ -172,17 +183,18 @@ export function TerminalFormModal({
           />
         </Form.Item>
         <Form.Item label={authKind === "private_key" ? "私钥" : "密码"} name="secret">
-          <Input.TextArea
-            autoSize={{ minRows: 2, maxRows: 12 }}
-            placeholder={
-              editing
-                ? "留空表示保持不变"
-                : authKind === "private_key"
-                  ? "粘贴私钥内容（PEM 格式）"
-                  : "输入登录密码"
-            }
-            spellCheck={false}
-          />
+          {authKind === "private_key" ? (
+            <Input.TextArea
+              autoSize={{ minRows: 6, maxRows: 14 }}
+              placeholder={editing ? "留空表示保持不变" : "粘贴私钥内容（PEM 格式）"}
+              spellCheck={false}
+            />
+          ) : (
+            <Input.Password
+              autoComplete="new-password"
+              placeholder={editing ? "留空表示保持不变" : "输入登录密码"}
+            />
+          )}
         </Form.Item>
         {authKind === "private_key" ? (
           <Form.Item label="私钥口令" name="passphrase">
