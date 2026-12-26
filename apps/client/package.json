@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "cd ../.. && bun --hot apps/client/dev.ts",
     "tauri": "tauri",
-    "build": "bun build index.html --production --outdir dist",
+    "build": "bun ../../scripts/build-client.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
