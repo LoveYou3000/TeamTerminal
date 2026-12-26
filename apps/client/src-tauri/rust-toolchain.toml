@@ -1,0 +1,5 @@
+[toolchain]
+# 固定 Rust 版本，保证各平台和 CI 的构建一致。首次构建时 rustup 会自动安装。
+channel = "1.101.0"
+profile = "minimal"
+components = ["rustfmt"]

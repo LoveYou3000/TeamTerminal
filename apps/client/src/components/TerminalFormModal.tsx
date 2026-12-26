@@ -1,0 +1,206 @@
+/**
+ * 新建 / 编辑终端的表单弹窗。
+ * 提交前用 terminalInputSchema 校验，失败时把第一条问题作为表单级错误展示。
+ */
+
+import type { Terminal, TerminalInput } from "@tt/shared";
+import { collectZodIssues, terminalInputSchema } from "@tt/shared";
+import { TagSelect } from "@tt/ui";
+import { App, Form, Input, InputNumber, Modal, Radio, Typography } from "antd";
+import { useEffect, useState } from "react";
+import { getApi } from "../api/session";
+
+export interface TerminalFormModalProps {
+  open: boolean;
+  /** 新建时必填（终端归属团队）；编辑时忽略。 */
+  teamId: string | null;
+  /** 传入则为编辑模式。 */
+  terminal: Terminal | null;
+  /** 当前团队已有标签名，作为标签输入的候选。 */
+  tagOptions: string[];
+  onCancel: () => void;
+  onSaved: (terminal: Terminal) => void;
+}
+
+interface FormValues {
+  name: string;
+  address: string;
+  port: number | null;
+  username: string;
+  authKind: "password" | "private_key";
+  secret?: string;
+  passphrase?: string;
+  tagNames?: string[];
+  notes?: string;
+}
+
+export function TerminalFormModal({
+  open,
+  teamId,
+  terminal,
+  tagOptions,
+  onCancel,
+  onSaved,
+}: TerminalFormModalProps) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm<FormValues>();
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const authKind = Form.useWatch("authKind", form);
+
+  const editing = terminal !== null;
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setFormError(null);
+    if (terminal) {
+      form.setFieldsValue({
+        name: terminal.name,
+        address: terminal.address,
+        port: terminal.port,
+        username: terminal.username,
+        authKind: terminal.authKind,
+        secret: "",
+        passphrase: "",
+        tagNames: terminal.tags.map((tag) => tag.name),
+        notes: terminal.notes,
+      });
+    } else {
+      form.setFieldsValue({
+        name: "",
+        address: "",
+        port: 22,
+        username: "",
+        authKind: "password",
+        secret: "",
+        passphrase: "",
+        tagNames: [],
+        notes: "",
+      });
+    }
+  }, [open, terminal, form]);
+
+  async function handleSubmit(): Promise<void> {
+    if (saving) {
+      return;
+    }
+    const values = await form.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
+    setFormError(null);
+
+    // 密码或私钥：新建必填；编辑留空表示保持不变。
+    const secret = values.secret ?? "";
+    if (!editing && secret.length === 0) {
+      setFormError(values.authKind === "password" ? "请输入登录密码" : "请输入私钥内容");
+      return;
+    }
+
+    const raw = {
+      name: values.name,
+      address: values.address,
+      port: values.port,
+      username: values.username,
+      authKind: values.authKind,
+      secret: secret.length > 0 ? secret : undefined,
+      passphrase: (values.passphrase ?? "").length > 0 ? values.passphrase : undefined,
+      tagNames: values.tagNames ?? [],
+      notes: values.notes ?? "",
+    };
+    const parsed = terminalInputSchema.safeParse(raw);
+    if (!parsed.success) {
+      setFormError(collectZodIssues(parsed.error)[0] ?? "表单校验失败");
+      return;
+    }
+
+    const input: TerminalInput = parsed.data;
+    setSaving(true);
+    try {
+      const result = editing
+        ? await getApi().updateTerminal(terminal.id, input)
+        : await getApi().createTerminal(teamId ?? "", input);
+      message.success(editing ? "终端已更新" : "终端已创建");
+      onSaved(result.terminal);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      cancelText="取消"
+      confirmLoading={saving}
+      okText={editing ? "保存" : "创建"}
+      onCancel={onCancel}
+      onOk={() => void handleSubmit()}
+      open={open}
+      title={editing ? `编辑终端：${terminal.name}` : "新建终端"}
+      width={560}
+    >
+      <Form form={form} labelCol={{ span: 5 }} layout="horizontal" wrapperCol={{ span: 18 }}>
+        <Form.Item label="名称" name="name" rules={[{ required: true, message: "请输入终端名称" }]}>
+          <Input placeholder="例如：生产网 Web-1" />
+        </Form.Item>
+        <Form.Item
+          label="地址"
+          name="address"
+          rules={[{ required: true, message: "请输入主机地址" }]}
+        >
+          <Input placeholder="IP 或主机名" />
+        </Form.Item>
+        <Form.Item label="端口" name="port" rules={[{ required: true, message: "请输入端口" }]}>
+          <InputNumber max={65535} min={1} precision={0} style={{ width: 120 }} />
+        </Form.Item>
+        <Form.Item
+          label="用户名"
+          name="username"
+          rules={[{ required: true, message: "请输入登录用户名" }]}
+        >
+          <Input placeholder="SSH 登录用户名" />
+        </Form.Item>
+        <Form.Item label="认证方式" name="authKind">
+          <Radio.Group
+            options={[
+              { value: "password", label: "密码" },
+              { value: "private_key", label: "私钥" },
+            ]}
+          />
+        </Form.Item>
+        <Form.Item label={authKind === "private_key" ? "私钥" : "密码"} name="secret">
+          <Input.TextArea
+            autoSize={{ minRows: 2, maxRows: 12 }}
+            placeholder={
+              editing
+                ? "留空表示保持不变"
+                : authKind === "private_key"
+                  ? "粘贴私钥内容（PEM 格式）"
+                  : "输入登录密码"
+            }
+            spellCheck={false}
+          />
+        </Form.Item>
+        {authKind === "private_key" ? (
+          <Form.Item label="私钥口令" name="passphrase">
+            <Input.Password autoComplete="new-password" placeholder="可选：私钥的口令" />
+          </Form.Item>
+        ) : null}
+        <Form.Item label="标签" name="tagNames">
+          <TagSelect options={tagOptions} placeholder="输入标签后回车，可选择已有标签" />
+        </Form.Item>
+        <Form.Item label="备注" name="notes">
+          <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} placeholder="可选" />
+        </Form.Item>
+      </Form>
+      {formError ? (
+        <Typography.Text style={{ paddingLeft: 8 }} type="danger">
+          {formError}
+        </Typography.Text>
+      ) : null}
+    </Modal>
+  );
+}

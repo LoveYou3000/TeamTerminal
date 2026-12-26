@@ -1,0 +1,52 @@
+[package]
+name = "teamterminal"
+version = "0.1.0"
+description = "TeamTerminal 桌面客户端"
+authors = ["TeamTerminal"]
+edition = "2021"
+rust-version = "1.89"
+
+[lib]
+name = "teamterminal_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_bytes = "0.11"
+bytes = "1"
+tokio = { version = "1", features = [
+    "rt-multi-thread",
+    "macros",
+    "sync",
+    "time",
+    "net",
+    "io-util",
+] }
+# russh 默认后端 aws-lc-rs 需要 cmake/C 工具链，改用纯 Rust 友好的 ring 后端。
+russh = { version = "0.67.1", default-features = false, features = [
+    "ring",
+    "flate2",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "kex-mlkem",
+    "kex-mlkem-nistp",
+    "key-ecdsa",
+    "key-mldsa",
+    "key-rsa",
+    "key-encryption",
+    "hash-sha1",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.dev]
+debug = 0
