@@ -11,17 +11,17 @@
 ## 架构
 
 ```
-┌──────────── client（Tauri 2 桌面应用）──────┐       ┌──────────── server（Bun）─────────────┐
-│ React + antd + xterm.js                      │       │ Hono REST API          /api/*         │
-│   │ invoke                                  │ HTTPS │ 托管平台管理后台       /admin         │
-│ Rust：russh ──SSH────────────────────────────┼──────▶│ 团队 · 权限矩阵 · 标签 · 审计          │
-│ 配置与令牌保存在本机（0600）                  │  主机  │ SQLite（bun:sqlite + Drizzle）        │
-└──────────────────────────────────────────────┘       │ 终端凭据 AES-256-GCM 加密              │
-        │                                               └───────────────▲───────────────────────┘
-        └──────────── SSH 直连目标主机 ────────────────▶                  │ 浏览器
-                                                       ┌───────────────┴───────────────────────┐
-                                                       │ admin：平台管理后台（React SPA）        │
-                                                       └───────────────────────────────────────┘
+        client（Tauri 2 桌面应用）                  server（Bun）
+┌──────────────────────────────────┐       ┌────────────────────────────────────┐
+│ React + antd + xterm.js          │       │ Hono REST API            /api/*    │
+│   │ invoke                      │ HTTPS │ 托管平台管理后台         /admin    │
+│ Rust：russh                      │──────▶│ 团队 · 权限矩阵 · 标签 · 审计       │
+│ 配置与令牌保存在本机（0600）      │       │ SQLite（bun:sqlite + Drizzle）     │
+└──────────────┬───────────────────┘       │ 终端凭据 AES-256-GCM 加密           │
+               │                           └──────────────────▲─────────────────┘
+               │ SSH 直连，不经 server                        │ 浏览器
+               ▼                                              │
+        目标 Linux 主机                             平台管理员使用 admin 后台
 ```
 
 | 组件              | 目录                              | 说明                                                        |
@@ -88,10 +88,13 @@ bunx tauri build                 # 构建，产物在 src-tauri/target/release/b
 浏览器不能直接建立 TCP 连接，仓库里带了一个只监听回环地址的开发用中继：
 
 ```bash
-bun run dev:relay                # ws://127.0.0.1:2422/ssh
+bun run dev                      # server，http://localhost:3000
+bun run dev:relay                # 中继，ws://127.0.0.1:2422/ssh
 bun run client:dev               # client 界面，http://localhost:1420
 bun run dev:sshd                 # 可选：本机假主机 127.0.0.1:2222，任意用户名 + 任意非空密码
 ```
+
+在界面里把服务器地址填成 `http://localhost:3000`，新建一条指向 `127.0.0.1:2222` 的终端，就能对着假主机走通完整的连接流程。
 
 ## 配置项
 
@@ -113,7 +116,7 @@ bun run dev:sshd                 # 可选：本机假主机 127.0.0.1:2222，任
 
 默认允许的跨域来源是 Tauri 的 `tauri://localhost`、`http://tauri.localhost`，以及开发地址 `http://localhost:1420`、`http://127.0.0.1:1420`。
 
-关于主密钥：没有设置 `TT_SECRET_KEY` 时，server 会在数据目录生成一个 `secret.key`（权限 0600）并打印警告。生产环境请显式设置 `TT_SECRET_KEY`，并和数据库一起备份。
+关于主密钥：没有设置 `TT_SECRET_KEY` 时，server 会在数据目录生成一个 `secret.key`（权限 0600）并打印警告。生产环境请显式设置 `TT_SECRET_KEY`，或妥善保管这个文件。
 
 ## 构建与发布
 
@@ -133,7 +136,7 @@ bun run build:binaries bun-linux-x64      # 只打指定目标
 
 `build:binaries` 默认打 `bun-linux-x64`、`bun-linux-arm64`、`bun-darwin-arm64` 三个目标，也可以传入其他 Bun 支持的目标，例如 `bun-windows-x64`。交叉打包不需要额外的工具链，在一台 macOS 或 Linux 机器上就能为所有目标生成可执行文件。
 
-Linux 版本基于 glibc，可以直接在 Debian、Ubuntu、RHEL 等发行版上运行，不能直接在 Alpine 等 musl 环境里运行。
+Linux 版本基于 glibc，可以直接在 Debian、Ubuntu 等 glibc 发行版上运行，不能直接在 Alpine 等 musl 环境里运行。
 
 ### 桌面客户端
 
@@ -188,4 +191,4 @@ cd apps/client/src-tauri && cargo test   # Rust SSH 核心（对着假主机做�
 
 ## 许可证
 
-未指定。内部使用前请自行添加。
+尚未指定。仓库是公开的，对外发布或引入外部贡献者之前需要先添加 LICENSE。
