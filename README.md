@@ -1,0 +1,191 @@
+# TeamTerminal
+
+团队用的远程 Linux 终端管理器。把 SSH 连接信息（地址、账号、密码或私钥、标签）集中保存在服务器上，按团队和成员分配权限，成员用桌面客户端一键连接。
+
+- **集中保存，按需取用**：连接信息保存在 server，密码和私钥以 AES-256-GCM 加密落库。
+- **团队与权限**：每个人都能建团队，团队管理员用权限矩阵给成员分配「只读 / 读写」。
+- **标签与筛选**：终端可以打多个标签，支持多选筛选（满足任一 / 满足全部）和关键字搜索。
+- **直接连接**：client 从 server 取到连接信息后直接 SSH 连接目标主机，server 不做中继。
+- **审计**：登录、权限变更、取用连接信息都有记录；每条终端都保留连接记录（谁、何时、多久）。
+
+## 架构
+
+```
+┌──────────── client（Tauri 2 桌面应用）──────┐       ┌──────────── server（Bun）─────────────┐
+│ React + antd + xterm.js                      │       │ Hono REST API          /api/*         │
+│   │ invoke                                  │ HTTPS │ 托管平台管理后台       /admin         │
+│ Rust：russh ──SSH────────────────────────────┼──────▶│ 团队 · 权限矩阵 · 标签 · 审计          │
+│ 配置与令牌保存在本机（0600）                  │  主机  │ SQLite（bun:sqlite + Drizzle）        │
+└──────────────────────────────────────────────┘       │ 终端凭据 AES-256-GCM 加密              │
+        │                                               └───────────────▲───────────────────────┘
+        └──────────── SSH 直连目标主机 ────────────────▶                  │ 浏览器
+                                                       ┌───────────────┴───────────────────────┐
+                                                       │ admin：平台管理后台（React SPA）        │
+                                                       └───────────────────────────────────────┘
+```
+
+| 组件              | 目录                              | 说明                                                        |
+| ----------------- | --------------------------------- | ----------------------------------------------------------- |
+| `apps/server`     | Bun + Hono + bun:sqlite           | API、认证、权限、凭据加密、审计，并托管 admin 页面          |
+| `apps/admin`      | React + antd                      | 平台管理员使用：用户、团队、审计。由 server 托管在 `/admin` |
+| `apps/client`     | React + antd + xterm.js + Tauri 2 | 成员使用的桌面客户端，SSH 由 Rust 侧（`russh`）完成         |
+| `packages/shared` | TypeScript                        | 类型、zod 校验、API 客户端、筛选函数（三端共用）            |
+| `packages/ui`     | React                             | antd 主题、标签筛选条、标签选择器                           |
+| `scripts`         | TypeScript                        | 构建脚本与开发辅助（假主机、浏览器调试中继、图标生成）      |
+
+## 权限模型
+
+「终端」是一条保存好的连接信息。团队成员对终端的权限只有两档：
+
+| 权限             | 能做什么                                                                   |
+| ---------------- | -------------------------------------------------------------------------- |
+| **只读**（默认） | 查看连接信息（含密码）、连接终端。不能修改连接信息。                       |
+| **读写**         | 在只读的基础上，可以修改名称、地址、端口、用户名、密码或私钥、标签、备注。 |
+
+规则：
+
+- 团队内所有成员都能看到团队里的全部终端，并且默认都是**只读**。之后加入的成员也一样。
+- 只有**团队管理员**能在「团队设置 → 终端权限」里把成员对某个终端提升为读写。
+- **团队管理员**和**终端的创建者**对该终端隐含读写。
+- 只有团队管理员和终端创建者能**删除**终端。
+- 任何成员都可以新建终端，也可以创建自己的团队（创建者即团队管理员）。
+- 成员账号由平台管理员创建，团队管理员只能添加已存在的账号。
+
+## 快速开始
+
+环境要求：[Bun](https://bun.sh) 1.3 或更高。构建桌面客户端另需 Rust（仓库用 `rust-toolchain.toml` 固定为 1.101.0，首次构建时 rustup 会自动安装）。
+
+```bash
+bun install
+
+# 开发模式：API + 带热更新的 admin 后台，监听 http://localhost:3000
+TT_ADMIN_PASSWORD=change-me bun run dev
+```
+
+打开 <http://localhost:3000/admin/>，用 `admin` 和你设置的密码登录，创建几个用户。
+
+### 启动 server（生产）
+
+```bash
+bun run build                    # 构建 admin 页面和 server 到 dist/server
+TT_SECRET_KEY=$(openssl rand -hex 32) TT_ADMIN_PASSWORD=change-me bun run start
+```
+
+首次启动时如果没有任何用户，会创建初始平台管理员 `admin`。密码取自 `TT_ADMIN_PASSWORD`；没有设置时随机生成并**只打印一次**，请留意启动日志。
+
+### 桌面客户端
+
+```bash
+cd apps/client
+bunx tauri dev                   # 开发模式，启动桌面窗口
+bunx tauri build                 # 构建，产物在 src-tauri/target/release/bundle/
+```
+
+首次打开客户端需要填写 server 地址（会校验 `/api/health`），然后登录。全平台的安装包由 GitHub Actions 构建，见 [构建与发布](#构建与发布)。
+
+### 不装桌面端，在浏览器里调试客户端界面
+
+浏览器不能直接建立 TCP 连接，仓库里带了一个只监听回环地址的开发用中继：
+
+```bash
+bun run dev:relay                # ws://127.0.0.1:2422/ssh
+bun run client:dev               # client 界面，http://localhost:1420
+bun run dev:sshd                 # 可选：本机假主机 127.0.0.1:2222，任意用户名 + 任意非空密码
+```
+
+## 配置项
+
+全部通过环境变量配置。
+
+| 变量                                   | 默认值    | 说明                                                                   |
+| -------------------------------------- | --------- | ---------------------------------------------------------------------- |
+| `PORT`                                 | `3000`    | 监听端口                                                               |
+| `TT_HOST`                              | `0.0.0.0` | 监听地址                                                               |
+| `TT_DATA_DIR`                          | `./data`  | 数据目录，存放 SQLite 数据库和自动生成的密钥文件                       |
+| `TT_SECRET_KEY`                        | 无        | 加密终端凭据的主密钥，任意长度的字符串。**丢失后已保存的凭据无法解密** |
+| `TT_ADMIN_USERNAME`                    | `admin`   | 初始平台管理员的用户名                                                 |
+| `TT_ADMIN_PASSWORD`                    | 随机生成  | 初始平台管理员的密码，只在创建该用户时使用一次                         |
+| `TT_TLS_CERT_FILE` / `TT_TLS_KEY_FILE` | 无        | 同时设置后由 server 直接提供 HTTPS                                     |
+| `TT_TRUST_PROXY`                       | `false`   | 在反向代理后面时设为 `1`，信任 `X-Forwarded-For`                       |
+| `TT_COOKIE_SECURE`                     | `false`   | 设为 `1` 时给 admin 的登录 cookie 加 `Secure`                          |
+| `TT_CORS_ORIGINS`                      | 见下      | 额外允许的跨域来源，逗号分隔                                           |
+| `NODE_ENV`                             | 无        | 为 `production` 时不启用热更新                                         |
+
+默认允许的跨域来源是 Tauri 的 `tauri://localhost`、`http://tauri.localhost`，以及开发地址 `http://localhost:1420`、`http://127.0.0.1:1420`。
+
+关于主密钥：没有设置 `TT_SECRET_KEY` 时，server 会在数据目录生成一个 `secret.key`（权限 0600）并打印警告。生产环境请显式设置 `TT_SECRET_KEY`，并和数据库一起备份。
+
+## 构建与发布
+
+### server
+
+```bash
+bun run build                              # 普通构建：dist/server/index.js + dist/server/admin/
+bun run build:binaries                     # 单文件可执行：dist/teamterminal-server-<os>-<arch>
+bun run build:binaries bun-linux-x64      # 只打指定目标
+```
+
+单文件可执行程序内嵌了 Bun 运行时、admin 页面和数据库迁移，部署时只需要这一个文件和一个数据目录：
+
+```bash
+./dist/teamterminal-server-linux-x64
+```
+
+`build:binaries` 默认打 `bun-linux-x64`、`bun-linux-arm64`、`bun-darwin-arm64` 三个目标，也可以传入其他 Bun 支持的目标，例如 `bun-windows-x64`。交叉打包不需要额外的工具链，在一台 macOS 或 Linux 机器上就能为所有目标生成可执行文件。
+
+Linux 版本基于 glibc，可以直接在 Debian、Ubuntu、RHEL 等发行版上运行，不能直接在 Alpine 等 musl 环境里运行。
+
+### 桌面客户端
+
+`bun run client:build` 在当前平台上构建安装包。Linux 上需要 Tauri 的系统依赖（`libwebkit2gtk-4.1-dev`、`libappindicator3-dev`、`librsvg2-dev`、`patchelf`），macOS 需要 Xcode 命令行工具，Windows 需要 WebView2。
+
+`.github/workflows/client-release.yml` 提供了六个目标的构建矩阵（Linux x64 / arm64、macOS x64 / arm64、Windows x64 / arm64）。推送 `client-v*` 形式的 tag，或在 Actions 页面手动触发，产物会作为 workflow artifact 上传。
+
+## 部署建议
+
+- **务必使用 HTTPS**。客户端登录令牌和取用的终端凭据都经过网络传输。可以用 `TT_TLS_*` 让 server 直接提供 HTTPS，也可以放在 nginx / caddy 等反向代理后面（此时设置 `TT_TRUST_PROXY=1` 和 `TT_COOKIE_SECURE=1`）。
+- **保护数据目录**。数据库里有加密后的凭据，`secret.key`（如果使用）是解密它们的钥匙。两者的备份要分开保存。
+- **网络要求**：客户端要能访问 server，也要能直接访问目标主机的 SSH 端口。
+
+## 开发
+
+```bash
+bun run typecheck               # TypeScript 检查（所有包 + scripts）
+bun run lint                    # Biome 检查
+bun run format                  # Biome 自动修复
+bun test                        # server 接口测试 + 共享函数单测
+cd apps/client/src-tauri && cargo test   # Rust SSH 核心（对着假主机做集成测试）
+```
+
+改数据库的流程：修改 `apps/server/src/db/schema.ts` → `bun run db:generate` 生成 SQL → `bun run db:vendor` 内嵌到代码。server 启动时自动执行尚未应用的迁移。
+
+## API 一览
+
+前缀 `/api`。client 用 `Authorization: Bearer <token>`，admin 后台用 cookie。
+
+| 区域     | 接口                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------- |
+| 认证     | `POST auth/login`、`POST auth/logout`、`GET auth/me`、`POST auth/change-password`                 |
+| 团队     | `GET teams`、`POST teams`、`GET teams/:id`、成员的增删查改（`/teams/:id/members`）                |
+| 权限矩阵 | `GET` / `PUT teams/:id/permissions`（仅团队管理员）                                               |
+| 终端     | `GET teams/:id/terminals`、`POST teams/:id/terminals`、`GET` / `PATCH` / `DELETE terminals/:id`   |
+| 连接     | `POST terminals/:id/credential`（取连接信息，同时记一条连接记录）、`POST terminal-access/:id/end` |
+| 平台管理 | `/admin/stats`、`/admin/users*`、`/admin/teams*`、`/admin/audit-logs`、`/admin/terminal-access`   |
+| 其他     | `GET health`                                                                                      |
+
+所有终端相关的响应都不包含密码或私钥，只有 `POST terminals/:id/credential` 例外。
+
+## 已知局限
+
+- 连接凭据在连接时下发给客户端，只在内存中使用，不落盘、不打日志。能连接终端的成员本来就可以用这些凭据，但这是「信任客户端」的模型。
+- server 只知道「谁在何时取用了哪条终端的连接信息」和客户端上报的连接起止时间，看不到会话内容。
+- 客户端崩溃或被强杀时来不及上报连接结束。同一客户端下次连接同一终端时，旧的未结束记录会被自动结束；在那之前它一直显示为「未结束」。
+- 没有自注册，账号只能由平台管理员创建。
+- 界面只有中文，数据库只支持 SQLite（单实例）。
+- 主机指纹采用首次连接时信任（TOFU）：第一次连接会让用户确认指纹，之后指纹变化会拒绝连接。
+
+后续计划见 [ROADMAP.md](ROADMAP.md)。
+
+## 许可证
+
+未指定。内部使用前请自行添加。
