@@ -1,0 +1,21 @@
+# 依赖与构建产物
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 运行时数据（数据库、自动生成的密钥）
+data/
+
+# Tauri / Rust
+apps/client/src-tauri/target/
+apps/client/src-tauri/gen/
+
+# 本地环境
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# 工具
+.zcode/
