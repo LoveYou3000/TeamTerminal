@@ -1,7 +1,8 @@
-name: 客户端发布构建
+name: 发布构建
 
-# 推送 client-v* 形式的 tag：六个平台都构建成功后，自动创建 Release 并附上安装包。
-# 也可以在 Actions 页面手动触发，此时只上传 artifact，不创建 Release。
+# 推送 client-v* 形式的 tag：六个平台都构建成功后，自动创建 Release 并附上安装包，
+# 同时把 server 打成 Docker 镜像推到 ghcr.io。也可以在 Actions 页面手动触发，
+# 此时只上传 artifact、构建并冒烟测试镜像，不创建 Release 也不推送镜像。
 
 on:
   push:
@@ -150,3 +151,99 @@ jobs:
           body_path: notes.md
           files: assets/*
           fail_on_unmatched_files: true
+
+  # 把 server 打成 Docker 镜像（linux/amd64 + linux/arm64），推到 ghcr.io/<owner>/<repo>/server。
+  # 和 Release 一样等客户端全部构建成功后再发布。手动触发时只构建 amd64 做冒烟测试，不推送。
+  docker:
+    name: server Docker 镜像
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # 运行阶段里 apt 和建用户要在 arm64 下执行，需要 QEMU；Bun 交叉打包的重活都在宿主架构上跑
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@v3
+
+      # 先只构建 amd64 并加载到本地，冒烟测试通过后才推送
+      - name: 构建镜像（amd64）
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/server/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: teamterminal-server:smoke
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
+
+      - name: 冒烟测试：启动容器，检查健康接口与镜像自带的健康检查
+        run: |
+          # --health-interval=1s：把自带的 HEALTHCHECK 调密，下面的循环才能很快等到结果
+          docker run -d --name teamterminal-smoke -p 3000:3000 \
+            -e TT_ADMIN_PASSWORD=ci-smoke-test --health-interval=1s teamterminal-server:smoke
+          ready=""
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/api/health; then
+              ready=1
+              echo
+              break
+            fi
+            sleep 1
+          done
+          if [ -z "$ready" ]; then
+            echo "容器没有在 30 秒内就绪" >&2
+            docker logs teamterminal-smoke
+            exit 1
+          fi
+          healthy=""
+          for _ in $(seq 1 20); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' teamterminal-smoke)" = "healthy" ]; then
+              healthy=1
+              break
+            fi
+            sleep 1
+          done
+          docker inspect --format '健康状态：{{.State.Health.Status}}' teamterminal-smoke
+          docker rm -f teamterminal-smoke > /dev/null
+          [ -n "$healthy" ]
+
+      - name: 登录 ghcr.io
+        if: startsWith(github.ref, 'refs/tags/client-v')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # client-v0.1.2 → 0.1.2，同时更新 latest
+      - name: 生成镜像标签
+        id: meta
+        if: startsWith(github.ref, 'refs/tags/client-v')
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/server
+          flavor: latest=false
+          tags: |
+            type=match,pattern=client-v(.*),group=1
+            type=raw,value=latest
+
+      - name: 构建并推送镜像（amd64 + arm64）
+        if: startsWith(github.ref, 'refs/tags/client-v')
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/server/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
