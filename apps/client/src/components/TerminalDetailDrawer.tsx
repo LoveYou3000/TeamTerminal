@@ -1,14 +1,13 @@
-/** 终端详情抽屉：展示全部字段；密码 / 私钥需点击「显示」才调接口获取。 */
+/** 终端详情抽屉：展示全部字段和凭据轮换记录；密码 / 私钥需点击「显示」才调接口获取。 */
 
 import { CodeOutlined, PoweroffOutlined } from "@ant-design/icons";
-import type { Terminal, TerminalCredential } from "@tt/shared";
-import { App, Button, Descriptions, Drawer, Space, Spin, Tag, Typography } from "antd";
-import { useState } from "react";
+import type { CredentialRotation, Terminal, TerminalCredential } from "@tt/shared";
+import { TERMINAL_AUTH_KIND_LABELS } from "@tt/shared";
+import { App, Button, Descriptions, Drawer, Space, Spin, Tag, Timeline, Typography } from "antd";
+import { useEffect, useState } from "react";
 import { getApi } from "../api/session";
-import { formatDateTime } from "../lib/format";
-import { PermissionTag } from "./Badges";
-
-const AUTH_KIND_LABELS = { password: "密码", private_key: "私钥" } as const;
+import { formatDate, formatDateTime } from "../lib/format";
+import { CredentialStatusTag, PermissionTag } from "./Badges";
 
 export interface TerminalDetailDrawerProps {
   terminal: Terminal | null;
@@ -27,6 +26,7 @@ export function TerminalDetailDrawer({
   const [credential, setCredential] = useState<TerminalCredential | null>(null);
   const [loading, setLoading] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const [rotations, setRotations] = useState<CredentialRotation[]>([]);
 
   // 切换终端或关闭时清掉已取到的连接信息（React 官方推荐的 props 变化时调整状态写法）。
   const terminalKey = open ? (terminal?.id ?? null) : null;
@@ -40,6 +40,31 @@ export function TerminalDetailDrawer({
       setRevealed(false);
     }
   }
+
+  // 打开抽屉时取这条终端的轮换记录；切换终端或关闭后丢弃迟到的响应。
+  useEffect(() => {
+    if (terminalKey === null) {
+      setRotations([]);
+      return;
+    }
+    let stale = false;
+    getApi()
+      .listTerminalRotations(terminalKey)
+      .then(({ rotations: list }) => {
+        if (!stale) {
+          setRotations(list);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!stale) {
+          setRotations([]);
+          message.error(error instanceof Error ? error.message : "轮换记录加载失败");
+        }
+      });
+    return () => {
+      stale = true;
+    };
+  }, [terminalKey, message]);
 
   async function handleReveal(): Promise<void> {
     if (!terminal || loading) {
@@ -60,6 +85,31 @@ export function TerminalDetailDrawer({
 
   const secretText = revealed && credential ? credential.secret : "••••••";
   const isKey = (terminal?.authKind ?? "password") === "private_key";
+
+  /** 最近一次设置凭据的人：轮换记录的最新一条和终端的轮换时间对得上时才显示。 */
+  const latest = rotations[0];
+  const lastOperator =
+    terminal && latest && latest.rotatedAt === terminal.credentialRotatedAt
+      ? latest.displayName || latest.username
+      : null;
+
+  const rotationItems = rotations.map((rotation) => ({
+    key: rotation.id,
+    color: rotation.kind === "create" ? "green" : "blue",
+    children: (
+      <>
+        <Typography.Text strong>{rotation.displayName || rotation.username}</Typography.Text>{" "}
+        {rotation.kind === "create" ? "创建终端时设置了" : "更换了"}
+        {TERMINAL_AUTH_KIND_LABELS[rotation.authKind]}
+        {rotation.periodDays === null ? "，未设有效期" : `，有效期 ${rotation.periodDays} 天`}
+        {rotation.expiresAt ? `，${formatDate(rotation.expiresAt)} 到期` : ""}
+        <br />
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {formatDateTime(rotation.rotatedAt)}
+        </Typography.Text>
+      </>
+    ),
+  }));
 
   return (
     <Drawer
@@ -105,7 +155,7 @@ export function TerminalDetailDrawer({
               {
                 key: "authKind",
                 label: "认证方式",
-                children: AUTH_KIND_LABELS[terminal.authKind],
+                children: TERMINAL_AUTH_KIND_LABELS[terminal.authKind],
               },
               {
                 key: "secret",
@@ -171,6 +221,54 @@ export function TerminalDetailDrawer({
             ]}
             size="small"
           />
+          <div className="tt-drawer-section">
+            <Typography.Title level={5} style={{ marginBottom: 12 }}>
+              凭据轮换
+            </Typography.Title>
+            <Descriptions
+              bordered
+              className="tt-desc"
+              column={1}
+              labelStyle={{ whiteSpace: "nowrap" }}
+              items={[
+                {
+                  key: "period",
+                  label: "有效期",
+                  children:
+                    terminal.rotationPeriodDays === null ? (
+                      <Typography.Text type="secondary">未设置，不提醒</Typography.Text>
+                    ) : (
+                      `${terminal.rotationPeriodDays} 天`
+                    ),
+                },
+                {
+                  key: "rotated",
+                  label: "上次设置",
+                  children: `${formatDateTime(terminal.credentialRotatedAt)}${
+                    lastOperator ? ` · ${lastOperator}` : ""
+                  }`,
+                },
+                {
+                  key: "expires",
+                  label: "到期时间",
+                  children: terminal.credentialExpiresAt ? (
+                    <Space size={4}>
+                      <span>{formatDate(terminal.credentialExpiresAt)}</span>
+                      <CredentialStatusTag expiresAt={terminal.credentialExpiresAt} />
+                    </Space>
+                  ) : (
+                    "-"
+                  ),
+                },
+              ]}
+              size="small"
+            />
+            {rotationItems.length > 0 ? (
+              <Timeline className="tt-rotation-timeline" items={rotationItems} />
+            ) : (
+              <Typography.Text type="secondary">还没有轮换记录</Typography.Text>
+            )}
+          </div>
         </>
       ) : (
         <Spin />

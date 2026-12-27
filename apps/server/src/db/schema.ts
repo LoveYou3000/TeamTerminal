@@ -77,11 +77,20 @@ export const terminals = sqliteTable(
     secretEnc: text("secret_enc").notNull(),
     passphraseEnc: text("passphrase_enc"),
     notes: text("notes").notNull().default(""),
+    /** 凭据有效期（天）；null 表示不跟踪轮换。 */
+    rotationPeriodDays: integer("rotation_period_days"),
+    /** 最近一次设置或更换密码 / 私钥的时间。功能上线前创建的终端为 null，按创建时间算。 */
+    credentialRotatedAt: text("credential_rotated_at"),
+    /** 按有效期算出的到期时间，由 server 在设置或更换凭据时维护；不跟踪时为 null。 */
+    credentialExpiresAt: text("credential_expires_at"),
     createdById: text("created_by_id"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
-  (table) => [index("terminals_team_idx").on(table.teamId)],
+  (table) => [
+    index("terminals_team_idx").on(table.teamId),
+    index("terminals_credential_expires_idx").on(table.credentialExpiresAt),
+  ],
 );
 
 /** 标签按团队隔离。 */
@@ -151,6 +160,35 @@ export const terminalAccess = sqliteTable(
   ],
 );
 
+/**
+ * 凭据轮换记录：谁在何时设置或更换了哪条终端的密码或私钥。
+ * 只记元数据，不保存任何凭据内容。和连接记录一样不设外键，终端删除后保留。
+ */
+export const terminalCredentialRotations = sqliteTable(
+  "terminal_credential_rotations",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    teamId: text("team_id").notNull(),
+    teamName: text("team_name").notNull(),
+    /** 终端被删除后置空，记录本身保留。 */
+    terminalId: text("terminal_id"),
+    terminalName: text("terminal_name").notNull(),
+    /** 这次设置或更换后的认证方式。 */
+    authKind: text("auth_kind", { enum: ["password", "private_key"] }).notNull(),
+    /** create：新建终端时设置的凭据；rotate：之后的一次更换。 */
+    kind: text("kind", { enum: ["create", "rotate"] }).notNull(),
+    rotatedAt: text("rotated_at").notNull(),
+    /** 这次设置或更换后的有效期（天）和到期时间；没有设置有效期为 null。 */
+    periodDays: integer("period_days"),
+    expiresAt: text("expires_at"),
+  },
+  (table) => [
+    index("terminal_credential_rotations_terminal_idx").on(table.terminalId),
+    index("terminal_credential_rotations_rotated_at_idx").on(table.rotatedAt),
+  ],
+);
+
 export const auditLogs = sqliteTable(
   "audit_logs",
   {
@@ -178,4 +216,5 @@ export type TerminalRow = typeof terminals.$inferSelect;
 export type TagRow = typeof tags.$inferSelect;
 export type PermissionRow = typeof permissions.$inferSelect;
 export type TerminalAccessRow = typeof terminalAccess.$inferSelect;
+export type TerminalCredentialRotationRow = typeof terminalCredentialRotations.$inferSelect;
 export type AuditLogRow = typeof auditLogs.$inferSelect;

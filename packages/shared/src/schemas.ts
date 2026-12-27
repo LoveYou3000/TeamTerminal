@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ROTATION_PERIOD_MAX_DAYS, ROTATION_PERIOD_MIN_DAYS } from "./rotation";
 
 /** 用户名规则：字母、数字、下划线、点、短横线，2-32 位。 */
 export const USERNAME_RE = /^[A-Za-z0-9_.-]{2,32}$/;
@@ -41,6 +42,13 @@ export const tagNamesSchema = z
   .max(20, "每条终端最多 20 个标签")
   .transform((names) => [...new Set(names.map((name) => name.trim()).filter(Boolean))]);
 
+/** 凭据有效期：整数天。null 表示不跟踪轮换。 */
+export const rotationPeriodDaysSchema = z
+  .number({ error: "请输入有效期" })
+  .int("有效期必须是整数天")
+  .min(ROTATION_PERIOD_MIN_DAYS, `有效期至少 ${ROTATION_PERIOD_MIN_DAYS} 天`)
+  .max(ROTATION_PERIOD_MAX_DAYS, `有效期最多 ${ROTATION_PERIOD_MAX_DAYS} 天`);
+
 export const terminalInputSchema = z.object({
   name: nameField("终端名称"),
   address: z
@@ -61,6 +69,11 @@ export const terminalInputSchema = z.object({
     .max(64 * 1024, "内容过大")
     .optional(),
   passphrase: z.string().max(1024, "口令最多 1024 个字符").optional(),
+  /**
+   * 不传表示保持原值（旧版客户端不会带这个字段），传 null 表示取消有效期。
+   * 新建时不传等同于 null。
+   */
+  rotationPeriodDays: rotationPeriodDaysSchema.nullable().optional(),
   tagNames: tagNamesSchema.default([]),
   notes: z.string().trim().max(2000, "备注最多 2000 个字符").default(""),
 });
@@ -117,6 +130,11 @@ export const terminalAccessQuerySchema = paginationSchema.extend({
   userId: z.string().trim().max(64).optional(),
 });
 
+export const terminalCredentialQuerySchema = paginationSchema.extend({
+  status: z.enum(["all", "due", "expired", "expiring"]).default("all"),
+  keyword: z.string().trim().max(64).optional(),
+});
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type TeamCreateInput = z.infer<typeof teamCreateSchema>;
@@ -130,6 +148,7 @@ export type AdminResetPasswordInput = z.infer<typeof adminResetPasswordSchema>;
 export type AdminTeamCreateInput = z.infer<typeof adminTeamCreateSchema>;
 export type AuditLogQueryInput = z.infer<typeof auditLogQuerySchema>;
 export type TerminalAccessQueryInput = z.infer<typeof terminalAccessQuerySchema>;
+export type TerminalCredentialQueryInput = z.infer<typeof terminalCredentialQuerySchema>;
 
 /** 把 zod 的错误整理成可读的文案列表。 */
 export function collectZodIssues(error: z.ZodError): string[] {

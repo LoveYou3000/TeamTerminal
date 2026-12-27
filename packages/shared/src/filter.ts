@@ -1,4 +1,5 @@
-import type { Tag } from "./types";
+import { credentialStatus } from "./rotation";
+import type { CredentialStatusFilter, Tag } from "./types";
 
 export type TagsMode = "any" | "all";
 
@@ -9,20 +10,31 @@ export interface TerminalFilter {
   tagsMode: TagsMode;
   /** 匹配名称、地址、用户名、标签名。 */
   keyword: string;
+  /** 按凭据到期状态筛选。 */
+  credential: CredentialStatusFilter;
 }
 
-export const EMPTY_FILTER: TerminalFilter = { tagIds: [], tagsMode: "any", keyword: "" };
+export const EMPTY_FILTER: TerminalFilter = {
+  tagIds: [],
+  tagsMode: "any",
+  keyword: "",
+  credential: "all",
+};
 
 interface Filterable {
   name: string;
   address: string;
   username: string;
   tags: Pick<Tag, "id" | "name">[];
+  /** 到期时间；没有设置有效期的终端为 null。 */
+  credentialExpiresAt: string | null;
 }
 
+/** now 一般不传；测试时用来固定「现在」。 */
 export function filterTerminals<T extends Filterable>(
   terminals: readonly T[],
   filter: TerminalFilter,
+  now: Date = new Date(),
 ): T[] {
   const keyword = filter.keyword.trim().toLowerCase();
   const tagIds = new Set(filter.tagIds);
@@ -37,6 +49,17 @@ export function filterTerminals<T extends Filterable>(
         }
       }
       if (filter.tagsMode === "all" ? hits !== tagIds.size : hits === 0) {
+        return false;
+      }
+    }
+
+    if (filter.credential !== "all") {
+      const status = credentialStatus(terminal.credentialExpiresAt, now);
+      const hit =
+        filter.credential === "due"
+          ? status === "expired" || status === "expiring"
+          : status === filter.credential;
+      if (!hit) {
         return false;
       }
     }

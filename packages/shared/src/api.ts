@@ -12,8 +12,11 @@ import type {
 import type {
   AdminStats,
   AdminTeam,
+  AdminTerminalCredential,
   AuditLog,
   AuditLogQuery,
+  CredentialRotation,
+  CredentialRotationQuery,
   Health,
   Paged,
   PermissionMatrix,
@@ -23,6 +26,7 @@ import type {
   TerminalAccess,
   TerminalAccessQuery,
   TerminalCredential,
+  TerminalCredentialQuery,
   UserPublic,
 } from "./types";
 
@@ -127,6 +131,8 @@ export interface ApiClient {
   /** 取连接信息（含密码或私钥），server 会记一条连接记录。 */
   getTerminalCredential(terminalId: string): Promise<{ credential: TerminalCredential }>;
   endTerminalAccess(accessId: string): Promise<void>;
+  /** 终端的凭据轮换记录，新的在前。 */
+  listTerminalRotations(terminalId: string): Promise<{ rotations: CredentialRotation[] }>;
 
   getPermissionMatrix(teamId: string): Promise<{ matrix: PermissionMatrix }>;
   setPermissionMatrix(teamId: string, body: GrantsInput): Promise<{ matrix: PermissionMatrix }>;
@@ -141,6 +147,10 @@ export interface ApiClient {
   adminDeleteTeam(teamId: string): Promise<void>;
   adminListAuditLogs(query?: AuditLogQuery): Promise<Paged<AuditLog>>;
   adminListTerminalAccess(query?: TerminalAccessQuery): Promise<Paged<TerminalAccess>>;
+  adminListTerminalCredentials(
+    query?: TerminalCredentialQuery,
+  ): Promise<Paged<AdminTerminalCredential>>;
+  adminListCredentialRotations(query?: CredentialRotationQuery): Promise<Paged<CredentialRotation>>;
 }
 
 export function createApiClient(options: ApiClientOptions): ApiClient {
@@ -247,6 +257,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     getTerminalCredential: (terminalId: string) =>
       post<{ credential: TerminalCredential }>(`/terminals/${terminalId}/credential`),
     endTerminalAccess: (accessId: string) => post<void>(`/terminal-access/${accessId}/end`),
+    listTerminalRotations: (terminalId: string) =>
+      get<{ rotations: CredentialRotation[] }>(`/terminals/${terminalId}/rotations`),
 
     getPermissionMatrix: (teamId: string) =>
       get<{ matrix: PermissionMatrix }>(`/teams/${teamId}/permissions`),
@@ -268,5 +280,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     adminListAuditLogs: (query?: AuditLogQuery) => get<Paged<AuditLog>>("/admin/audit-logs", query),
     adminListTerminalAccess: (query?: TerminalAccessQuery) =>
       get<Paged<TerminalAccess>>("/admin/terminal-access", query),
+    adminListTerminalCredentials: (query?: TerminalCredentialQuery) =>
+      get<Paged<AdminTerminalCredential>>("/admin/terminal-credentials", query),
+    adminListCredentialRotations: (query?: CredentialRotationQuery) =>
+      get<Paged<CredentialRotation>>("/admin/credential-rotations", query),
   };
 }

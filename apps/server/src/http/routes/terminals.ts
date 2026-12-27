@@ -1,15 +1,17 @@
-import { terminalInputSchema } from "@tt/shared";
+import { credentialExpiresAt, terminalInputSchema } from "@tt/shared";
 import { and, type Column, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { runInTransaction } from "../../db/client";
 import type { TerminalRow } from "../../db/schema";
-import { teams, terminalAccess, terminals } from "../../db/schema";
+import { teams, terminalAccess, terminalCredentialRotations, terminals } from "../../db/schema";
 import { requireMembership } from "../../services/teams";
 import {
   getTerminalForUser,
   getTerminalRow,
+  listCredentialRotations,
   listTeamTerminals,
   pruneOrphanTags,
+  recordRotation,
   requireDeletableTerminal,
   requireWritableTerminal,
   setTerminalTags,
@@ -21,6 +23,8 @@ import { badRequest, forbidden, notFound } from "../errors";
 import { parseBody } from "../validate";
 
 const MAX_CLIENT_INFO_LENGTH = 200;
+/** 单条终端最多返回多少条轮换记录。 */
+const MAX_ROTATIONS = 50;
 
 function clientInfo(c: { req: { header: (name: string) => string | undefined } }): string | null {
   const value = c.req.header("x-tt-client") ?? c.req.header("user-agent");
@@ -57,6 +61,7 @@ export function terminalRoutes(deps: AppDeps): Hono<AppEnv> {
     }
 
     const now = nowIso(deps.now());
+    const periodDays = input.rotationPeriodDays ?? null;
     const row: TerminalRow = {
       id: newId(),
       teamId,
@@ -71,6 +76,9 @@ export function terminalRoutes(deps: AppDeps): Hono<AppEnv> {
           ? await deps.cipher.encrypt(input.passphrase)
           : null,
       notes: input.notes,
+      rotationPeriodDays: periodDays,
+      credentialRotatedAt: now,
+      credentialExpiresAt: credentialExpiresAt(now, periodDays),
       createdById: user.id,
       createdAt: now,
       updatedAt: now,
@@ -78,13 +86,23 @@ export function terminalRoutes(deps: AppDeps): Hono<AppEnv> {
     runInTransaction(deps.sqlite, () => {
       db.insert(terminals).values(row).run();
       setTerminalTags(db, { teamId, terminalId: row.id, tagNames: input.tagNames });
+      recordRotation(db, {
+        terminalId: row.id,
+        terminalName: row.name,
+        teamId,
+        userId: user.id,
+        authKind: row.authKind,
+        kind: "create",
+        rotatedAt: now,
+        periodDays,
+      });
     });
     audit({
       actorId: user.id,
       action: "terminal.create",
       targetType: "terminal",
       targetId: row.id,
-      detail: { teamId, name: row.name, tags: input.tagNames },
+      detail: { teamId, name: row.name, tags: input.tagNames, rotationPeriodDays: periodDays },
       ip: c.get("ip"),
     });
     return c.json({ terminal: getTerminalForUser(db, row.id, user.id) }, 201);
@@ -92,6 +110,17 @@ export function terminalRoutes(deps: AppDeps): Hono<AppEnv> {
 
   app.get("/terminals/:id", (c) => {
     return c.json({ terminal: getTerminalForUser(db, c.req.param("id"), c.get("user").id) });
+  });
+
+  /** 终端的凭据轮换记录，新的在前。团队成员都可以看。 */
+  app.get("/terminals/:id/rotations", (c) => {
+    const terminal = getTerminalForUser(db, c.req.param("id"), c.get("user").id);
+    const { items } = listCredentialRotations(db, {
+      terminalId: terminal.id,
+      page: 1,
+      pageSize: MAX_ROTATIONS,
+    });
+    return c.json({ rotations: items });
   });
 
   /** 修改连接信息，需要读写权限。secret 留空表示保持不变。 */
@@ -104,6 +133,12 @@ export function terminalRoutes(deps: AppDeps): Hono<AppEnv> {
       throw badRequest("切换认证方式时需要重新填写密码或私钥", "SECRET_REQUIRED");
     }
 
+    const now = nowIso(deps.now());
+    // 不传有效期表示保持原值（旧版客户端不会带这个字段），传 null 表示取消。
+    const periodDays =
+      input.rotationPeriodDays === undefined ? row.rotationPeriodDays : input.rotationPeriodDays;
+    // 填了新的密码或私钥才算一次轮换，有效期从现在重新计时；否则沿用上次的轮换时间。
+    const rotatedAt = input.secret ? now : (row.credentialRotatedAt ?? row.createdAt);
     const patch: Partial<TerminalRow> = {
       name: input.name,
       address: input.address,
@@ -111,7 +146,10 @@ export function terminalRoutes(deps: AppDeps): Hono<AppEnv> {
       username: input.username,
       authKind: input.authKind,
       notes: input.notes,
-      updatedAt: nowIso(deps.now()),
+      rotationPeriodDays: periodDays,
+      credentialRotatedAt: rotatedAt,
+      credentialExpiresAt: credentialExpiresAt(rotatedAt, periodDays),
+      updatedAt: now,
     };
     // 口令只跟随新的私钥一起更新；私钥不变时保持原样。
     if (input.secret) {
@@ -126,6 +164,18 @@ export function terminalRoutes(deps: AppDeps): Hono<AppEnv> {
       db.update(terminals).set(patch).where(eq(terminals.id, row.id)).run();
       setTerminalTags(db, { teamId: row.teamId, terminalId: row.id, tagNames: input.tagNames });
       pruneOrphanTags(db, row.teamId);
+      if (input.secret) {
+        recordRotation(db, {
+          terminalId: row.id,
+          terminalName: input.name,
+          teamId: row.teamId,
+          userId: user.id,
+          authKind: input.authKind,
+          kind: "rotate",
+          rotatedAt: now,
+          periodDays,
+        });
+      }
     });
     audit({
       actorId: user.id,
@@ -137,6 +187,7 @@ export function terminalRoutes(deps: AppDeps): Hono<AppEnv> {
         name: input.name,
         tags: input.tagNames,
         secretChanged: Boolean(input.secret),
+        rotationPeriodDays: periodDays,
       },
       ip: c.get("ip"),
     });
@@ -149,10 +200,14 @@ export function terminalRoutes(deps: AppDeps): Hono<AppEnv> {
     const terminalId = c.req.param("id");
     const terminal = requireDeletableTerminal(db, terminalId, user.id);
     runInTransaction(deps.sqlite, () => {
-      // 历史连接记录保留，只解除对终端的引用。
+      // 历史记录（连接、凭据轮换）保留，只解除对终端的引用。
       db.update(terminalAccess)
         .set({ terminalId: null })
         .where(eq(terminalAccess.terminalId, terminalId))
+        .run();
+      db.update(terminalCredentialRotations)
+        .set({ terminalId: null })
+        .where(eq(terminalCredentialRotations.terminalId, terminalId))
         .run();
       db.delete(terminals).where(eq(terminals.id, terminalId)).run();
       pruneOrphanTags(db, terminal.teamId);

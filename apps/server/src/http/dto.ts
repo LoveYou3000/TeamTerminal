@@ -1,6 +1,8 @@
 import type {
   AdminTeam,
+  AdminTerminalCredential,
   AuditLog,
+  CredentialRotation,
   Team,
   TeamMember,
   TeamRole,
@@ -13,6 +15,7 @@ import type {
   TagRow,
   TeamRow,
   TerminalAccessRow,
+  TerminalCredentialRotationRow,
   TerminalRow,
   UserRow,
 } from "../db/schema";
@@ -89,6 +92,10 @@ export function toTerminal(
     username: row.username,
     authKind: row.authKind,
     notes: row.notes,
+    rotationPeriodDays: row.rotationPeriodDays,
+    // 功能上线前创建的终端没有轮换时间，按创建时间算。
+    credentialRotatedAt: row.credentialRotatedAt ?? row.createdAt,
+    credentialExpiresAt: row.credentialExpiresAt,
     tags: [...tags].sort(byName).map((tag) => ({ id: tag.id, name: tag.name })),
     createdBy: creator ?? { id: "", username: "已删除的用户", displayName: "已删除的用户" },
     myPermission: access.permission,
@@ -150,5 +157,50 @@ export function toTerminalAccess(
     ip: row.ip,
     startedAt: row.startedAt,
     endedAt: row.endedAt,
+  };
+}
+
+export function toCredentialRotation(
+  row: TerminalCredentialRotationRow,
+  user: { username: string; displayName: string } | null,
+): CredentialRotation {
+  return {
+    id: row.id,
+    terminalId: row.terminalId,
+    terminalName: row.terminalName,
+    teamId: row.teamId,
+    teamName: row.teamName,
+    userId: row.userId,
+    username: user?.username ?? "已删除的用户",
+    displayName: user?.displayName ?? "已删除的用户",
+    authKind: row.authKind,
+    kind: row.kind,
+    rotatedAt: row.rotatedAt,
+    periodDays: row.periodDays,
+    expiresAt: row.expiresAt,
+  };
+}
+
+/** 后台视角的终端凭据状态。调用方已经筛出设置了有效期的终端，没设置的返回 null。 */
+export function toAdminTerminalCredential(
+  row: TerminalRow,
+  extra: { teamName: string; creator: CreatorRef | null },
+): AdminTerminalCredential | null {
+  const { rotationPeriodDays, credentialExpiresAt } = row;
+  if (rotationPeriodDays === null || credentialExpiresAt === null) {
+    return null;
+  }
+  return {
+    terminalId: row.id,
+    terminalName: row.name,
+    address: row.address,
+    port: row.port,
+    teamId: row.teamId,
+    teamName: extra.teamName,
+    authKind: row.authKind,
+    creator: extra.creator,
+    rotationPeriodDays,
+    credentialRotatedAt: row.credentialRotatedAt ?? row.createdAt,
+    credentialExpiresAt,
   };
 }

@@ -1,20 +1,23 @@
 import {
   DesktopOutlined,
+  KeyOutlined,
   LinkOutlined,
   ReloadOutlined,
   TeamOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import type { AdminStats, AuditLog } from "@tt/shared";
-import { App, Button, Card, Col, Row, Statistic, Table } from "antd";
+import { App, Button, Card, Col, Row, Statistic, Table, Typography } from "antd";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import { api, getErrorMessage } from "../api/client";
 import { auditLogColumns } from "../components/auditColumns";
 import { PageHeader } from "../components/PageHeader";
 
 export function OverviewPage() {
   const { message } = App.useApp();
+  const navigate = useNavigate();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,6 +42,8 @@ export function OverviewPage() {
     void load();
   }, [load]);
 
+  const due = stats ? stats.expiredCredentials + stats.expiringCredentials : 0;
+
   const cards: { title: string; value: number | undefined; icon: ReactNode }[] = [
     { title: "用户", value: stats?.users, icon: <UserOutlined /> },
     { title: "团队", value: stats?.teams, icon: <TeamOutlined /> },
@@ -58,12 +63,35 @@ export function OverviewPage() {
       />
       <Row gutter={[16, 16]}>
         {cards.map((card) => (
-          <Col xs={12} md={6} key={card.title}>
+          <Col flex="1 1 150px" key={card.title}>
             <Card loading={stats === null}>
               <Statistic title={card.title} value={card.value ?? 0} prefix={card.icon} />
             </Card>
           </Col>
         ))}
+        <Col flex="1 1 150px">
+          {/* 点击进入凭据轮换页，待轮换的数量不为 0 时用提醒色 */}
+          <Card
+            hoverable
+            loading={stats === null}
+            onClick={() => void navigate("/credentials")}
+            style={{ cursor: "pointer" }}
+          >
+            <Statistic
+              prefix={<KeyOutlined />}
+              suffix={
+                due > 0 ? (
+                  <Typography.Text style={{ fontSize: 12 }} type="secondary">
+                    已过期 {stats?.expiredCredentials ?? 0}
+                  </Typography.Text>
+                ) : null
+              }
+              title="待轮换凭据"
+              value={due}
+              valueStyle={due > 0 ? { color: "#d97706" } : undefined}
+            />
+          </Card>
+        </Col>
       </Row>
       <Card title="最近操作记录" style={{ marginTop: 16 }}>
         <Table

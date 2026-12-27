@@ -11,6 +11,16 @@ export function formatDateTime(iso: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+/** 只有日期：yyyy-MM-dd，用于到期日这类不关心具体时间的场合。 */
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 /** 显示用户：显示名（用户名），显示名为空或与用户名相同时只显示用户名。 */
 export function formatUser(user: { username: string; displayName: string }): string {
   if (user.displayName && user.displayName !== user.username) {

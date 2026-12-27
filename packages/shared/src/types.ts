@@ -5,6 +5,12 @@ export type TeamRole = "admin" | "member";
 
 export type TerminalAuthKind = "password" | "private_key";
 
+/** 按凭据到期状态筛选：due = 已过期或即将到期。 */
+export type CredentialStatusFilter = "all" | "due" | "expiring" | "expired";
+
+/** 凭据轮换记录的类型：新建终端时设置的凭据，或之后的一次更换。 */
+export type CredentialRotationKind = "create" | "rotate";
+
 /** 登录类型：admin 后台用 cookie，client 用 Bearer 令牌。 */
 export type ClientKind = "web" | "client";
 
@@ -57,6 +63,12 @@ export interface Terminal {
   username: string;
   authKind: TerminalAuthKind;
   notes: string;
+  /** 凭据有效期（天）；null 表示不跟踪轮换。 */
+  rotationPeriodDays: number | null;
+  /** 最近一次设置或更换密码 / 私钥的时间。 */
+  credentialRotatedAt: string;
+  /** 按有效期算出的到期时间；不跟踪时为 null。 */
+  credentialExpiresAt: string | null;
   tags: Tag[];
   createdBy: TerminalUserRef;
   myPermission: PermissionLevel;
@@ -117,6 +129,43 @@ export interface TerminalAccess {
   endedAt: string | null;
 }
 
+/** 凭据轮换记录：谁在何时设置或更换了哪条终端的密码或私钥。不含任何凭据内容。 */
+export interface CredentialRotation {
+  id: string;
+  /** 终端被删除后为 null，记录保留。 */
+  terminalId: string | null;
+  terminalName: string;
+  teamId: string;
+  teamName: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  /** 这次设置或更换后的认证方式。 */
+  authKind: TerminalAuthKind;
+  kind: CredentialRotationKind;
+  rotatedAt: string;
+  /** 这次设置或更换后的有效期（天）。 */
+  periodDays: number | null;
+  /** 这次设置或更换后的到期时间。 */
+  expiresAt: string | null;
+}
+
+/** 后台视角：一条设置了有效期的终端的凭据状态。 */
+export interface AdminTerminalCredential {
+  terminalId: string;
+  terminalName: string;
+  address: string;
+  port: number;
+  teamId: string;
+  teamName: string;
+  authKind: TerminalAuthKind;
+  /** 终端创建人；账号已删除时为 null。 */
+  creator: TerminalUserRef | null;
+  rotationPeriodDays: number;
+  credentialRotatedAt: string;
+  credentialExpiresAt: string;
+}
+
 export interface AdminTeam {
   id: string;
   name: string;
@@ -132,6 +181,10 @@ export interface AdminStats {
   teams: number;
   terminals: number;
   activeAccess: number;
+  /** 已经过期的终端凭据数。 */
+  expiredCredentials: number;
+  /** 尚未过期、但已经进入提醒期的终端凭据数。 */
+  expiringCredentials: number;
 }
 
 export interface Paged<T> {
@@ -160,4 +213,18 @@ export interface TerminalAccessQuery {
   /** 只看尚未上报结束的连接。 */
   open?: boolean;
   userId?: string;
+}
+
+export interface TerminalCredentialQuery {
+  page?: number;
+  pageSize?: number;
+  /** 默认 all：全部设置了有效期的终端。 */
+  status?: CredentialStatusFilter;
+  /** 按终端名称、地址模糊匹配。 */
+  keyword?: string;
+}
+
+export interface CredentialRotationQuery {
+  page?: number;
+  pageSize?: number;
 }
