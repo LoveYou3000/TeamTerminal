@@ -7,7 +7,7 @@ import { type ApiClient, createApiClient } from "@tt/shared";
 import { SERVER_CONFIG } from "../config";
 import { clearToken as clearStoredToken, saveToken as persistToken } from "../storage";
 
-export const APP_VERSION = "0.1.1";
+export const APP_VERSION = "0.1.2";
 
 /** 按浏览器 UA 粗略判断平台，用于连接记录里的客户端描述。 */
 function detectPlatform(): string {
