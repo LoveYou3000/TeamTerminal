@@ -74,6 +74,8 @@ TT_SECRET_KEY=$(openssl rand -hex 32) TT_ADMIN_PASSWORD=change-me bun run start
 
 首次启动时如果没有任何用户，会创建初始平台管理员 `admin`。密码取自 `TT_ADMIN_PASSWORD`；没有设置时随机生成并**只打印一次**，请留意启动日志。
 
+也可以用 Docker 镜像运行，见 [Docker 镜像](#docker-镜像)。
+
 ### 桌面客户端
 
 服务器地址写在 `apps/client/app.config.json`，构建时打进安装包，应用里没有修改入口：
@@ -96,8 +98,6 @@ bunx tauri build                 # 构建，产物在 src-tauri/target/release/b
 
 客户端首次打开就是登录页。全平台的安装包由 GitHub Actions 构建，见 [构建与发布](#构建与发布)。
 
-### 不装桌面端，在浏览器里调试客户端界面
-
 #### 多终端标签
 
 从列表连接一台终端，它就会作为标签出现在内容区顶部；之后可以回到列表、去「我的团队」，连接一直在后台保持着，随时点标签切回去继续操作。侧边栏「终端」菜单后面的数字是当前打开的终端数，列表里已经打开的终端名称前有一个连接状态点。
@@ -111,6 +111,8 @@ bunx tauri build                 # 构建，产物在 src-tauri/target/release/b
 | 下一个 / 上一个标签 | `Ctrl+Tab` / `Ctrl+Shift+Tab`，或 `Cmd(Ctrl)+Shift+]` / `Cmd(Ctrl)+Shift+[` |
 | 跳到第 n 个标签     | `Cmd(Ctrl)+1` … `8`；`Cmd(Ctrl)+9` 跳到最后一个                             |
 | 关闭当前标签        | `Cmd(Ctrl)+Shift+W`                                                         |
+
+### 不装桌面端，在浏览器里调试客户端界面
 
 浏览器不能直接建立 TCP 连接，仓库里带了一个只监听回环地址的开发用中继：
 
@@ -165,11 +167,29 @@ bun run build:binaries bun-linux-x64      # 只打指定目标
 
 Linux 版本基于 glibc，可以直接在 Debian、Ubuntu 等 glibc 发行版上运行，不能直接在 Alpine 等 musl 环境里运行。
 
+### Docker 镜像
+
+`apps/server/Dockerfile` 用上面的单文件可执行程序组装镜像：基于 `debian:bookworm-slim`，以非 root 用户（uid 10001）运行，数据目录固定在 `/data`，内置了基于 `/api/health` 的健康检查。构建上下文是仓库根目录，Bun 在构建阶段里自带，本机不需要安装：
+
+```bash
+docker build -f apps/server/Dockerfile -t teamterminal-server .
+
+docker run -d --name teamterminal \
+  -p 3000:3000 \
+  -v teamterminal-data:/data \
+  -e TT_ADMIN_PASSWORD=change-me \
+  teamterminal-server
+```
+
+配置项和直接运行二进制时完全一样，通过环境变量传入（见 [配置项](#配置项)）。数据库和密钥文件都在 `/data`，挂载卷来持久化：用命名卷可以直接用；绑定宿主机目录时要保证容器里的用户写得进去（`chown -R 10001:10001 <目录>`）。
+
+推送 `client-v*` tag 时，发布流程会把镜像推到 GitHub Packages：`ghcr.io/<用户名>/<仓库名>/server`（全小写，例如 `ghcr.io/loveyou3000/teamterminal/server:0.1.2`），tag 为对应的版本号和 `latest`，包含 linux/amd64 和 linux/arm64 两个平台。镜像首次发布后默认是私有的，拉取前需要 `docker login ghcr.io`，或者在 GitHub 的 Packages 设置里把它改成公开。
+
 ### 桌面客户端
 
 `bun run client:build` 在当前平台上构建安装包。Linux 上需要 Tauri 的系统依赖（`libwebkit2gtk-4.1-dev`、`libappindicator3-dev`、`librsvg2-dev`、`patchelf`），macOS 需要 Xcode 命令行工具，Windows 需要 WebView2。
 
-`.github/workflows/client-release.yml` 提供了六个目标的构建矩阵（Linux x64 / arm64、macOS x64 / arm64、Windows x64 / arm64）。推送 `client-v*` 形式的 tag，或在 Actions 页面手动触发，产物会作为 workflow artifact 上传；推送 tag 时，六个平台全部构建成功后还会自动创建同名 Release，附上各平台的安装包，变更说明取自上一个 `client-v*` tag 之后的提交。CI 用的是仓库里 `app.config.json` 的地址，触发前先确认它已经改成正式地址，否则构建会失败。
+`.github/workflows/client-release.yml` 提供了六个目标的构建矩阵（Linux x64 / arm64、macOS x64 / arm64、Windows x64 / arm64）。推送 `client-v*` 形式的 tag，或在 Actions 页面手动触发，产物会作为 workflow artifact 上传；推送 tag 时，六个平台全部构建成功后还会自动创建同名 Release，附上各平台的安装包，变更说明取自上一个 `client-v*` tag 之后的提交。CI 用的是仓库里 `app.config.json` 的地址，触发前先确认它已经改成正式地址，否则构建会失败。客户端全部构建成功后，同一个流程还会把 server 打成 Docker 镜像并推送，见 [Docker 镜像](#docker-镜像)。
 
 ## 部署建议
 
