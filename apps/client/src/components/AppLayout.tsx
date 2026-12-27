@@ -1,4 +1,4 @@
-/** 全局布局：左侧边栏（品牌区 + 团队切换器 + 菜单 + 用户菜单）与内容区。 */
+/** 全局布局：左侧边栏（品牌区 + 团队切换器 + 菜单 + 用户菜单）、终端标签栏与内容区。 */
 
 import {
   CodeOutlined,
@@ -11,17 +11,41 @@ import { App, Dropdown, Layout, Menu, Typography } from "antd";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { forgetToken, getApi } from "../api/session";
 import { useSession } from "../state/SessionContext";
+import { TerminalSessionsProvider, useTerminalSessions } from "../state/TerminalSessionsContext";
 import { AppLogo } from "./AppLogo";
 import { NameAvatar } from "./NameAvatar";
+import { TerminalTabs } from "./TerminalTabs";
 
 const { Sider, Content } = Layout;
 
+/** 侧边栏「终端」菜单后面的小徽标：当前打开的终端数。 */
+function OpenTerminalCount() {
+  const { sessions } = useTerminalSessions();
+  if (sessions.length === 0) {
+    return null;
+  }
+  return <span className="tt-sider-count">{sessions.length}</span>;
+}
+
+/**
+ * 全局布局：左侧边栏（品牌区 + 团队切换器 + 菜单 + 用户菜单）、终端标签栏与内容区。
+ * 外面套一层终端会话管理器，登出时要先把它手里的会话全部结束。
+ */
 export function AppLayout() {
+  return (
+    <TerminalSessionsProvider>
+      <AppShell />
+    </TerminalSessionsProvider>
+  );
+}
+
+function AppShell() {
   const { message, modal } = App.useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const { user, setUser, teams, teamsLoading, currentTeam, currentTeamId, switchTeam } =
     useSession();
+  const { closeAll: closeAllTerminals } = useTerminalSessions();
 
   const selectedKey = location.pathname.startsWith("/teams")
     ? "/teams"
@@ -30,6 +54,8 @@ export function AppLayout() {
       : "/";
 
   async function handleLogout(): Promise<void> {
+    // 先结束所有终端会话并上报访问结束：登出后令牌失效，这些记录就报不上了。
+    await closeAllTerminals();
     try {
       await getApi().logout();
     } catch {
@@ -135,7 +161,16 @@ export function AppLayout() {
 
           <Menu
             items={[
-              { key: "/", icon: <CodeOutlined />, label: "终端" },
+              {
+                key: "/",
+                icon: <CodeOutlined />,
+                label: (
+                  <span className="tt-menu-label">
+                    终端
+                    <OpenTerminalCount />
+                  </span>
+                ),
+              },
               { key: "/teams", icon: <TeamOutlined />, label: "我的团队" },
             ]}
             mode="inline"
@@ -157,6 +192,7 @@ export function AppLayout() {
         </div>
       </Sider>
       <Layout className="tt-main">
+        <TerminalTabs />
         <Content className="tt-content">
           <Outlet />
         </Content>
