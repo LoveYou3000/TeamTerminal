@@ -23,6 +23,7 @@ import { TerminalDetailDrawer } from "../components/TerminalDetailDrawer";
 import { TerminalFormModal } from "../components/TerminalFormModal";
 import { formatDateTime, formatShortDateTime } from "../lib/format";
 import { useSession } from "../state/SessionContext";
+import { useTerminalSessions } from "../state/TerminalSessionsContext";
 
 /**
  * 表格用固定布局：各列宽度写死，名称列吃剩余宽度。
@@ -34,6 +35,7 @@ export function TerminalListPage() {
   const { message, modal } = App.useApp();
   const navigate = useNavigate();
   const { currentTeam, currentTeamId, teams, teamsLoading, refreshTeams } = useSession();
+  const { sessions, openTerminal } = useTerminalSessions();
 
   const [terminals, setTerminals] = useState<Terminal[]>([]);
   const [loading, setLoading] = useState(false);
@@ -41,6 +43,12 @@ export function TerminalListPage() {
   const [detail, setDetail] = useState<Terminal | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Terminal | null>(null);
+
+  /** 已经在标签栏里打开的终端 → 它的连接状态，用来在名称前打个小圆点。 */
+  const opened = useMemo(
+    () => new Map(sessions.map((session) => [session.terminalId, session.phase])),
+    [sessions],
+  );
 
   const loadTerminals = useCallback(
     async (teamId: string) => {
@@ -77,8 +85,22 @@ export function TerminalListPage() {
   const tagOptions = useMemo(() => tags.map((tag) => tag.name), [tags]);
   const filtered = useMemo(() => filterTerminals(terminals, filter), [terminals, filter]);
 
-  function openTerminal(terminal: Terminal): void {
-    void navigate(`/terminal/${terminal.id}`);
+  /** 已打开的终端名称前的小圆点；没打开时为 null。 */
+  function renderOpenDot(terminal: Terminal): ReactNode {
+    const phase = opened.get(terminal.id);
+    if (!phase) {
+      return null;
+    }
+    return (
+      <span className={`tt-open-dot tt-phase--${phase}`} title="已在标签栏打开">
+        <span className="tt-status-dot" />
+      </span>
+    );
+  }
+
+  function handleConnect(terminal: Terminal): void {
+    setDetail(null);
+    openTerminal(terminal);
   }
 
   function openCreateForm(): void {
@@ -120,9 +142,12 @@ export function TerminalListPage() {
             <CodeOutlined />
           </span>
           <span className="tt-term-cell-text">
-            <Typography.Text ellipsis strong>
-              {name}
-            </Typography.Text>
+            <span className="tt-term-cell-name">
+              {renderOpenDot(record)}
+              <Typography.Text ellipsis strong>
+                {name}
+              </Typography.Text>
+            </span>
             {record.notes ? (
               <Typography.Text className="tt-term-cell-notes" ellipsis type="secondary">
                 {record.notes}
@@ -204,7 +229,7 @@ export function TerminalListPage() {
             icon={<PoweroffOutlined />}
             size="small"
             type="primary"
-            onClick={() => openTerminal(record)}
+            onClick={() => handleConnect(record)}
           >
             连接
           </Button>
@@ -331,7 +356,7 @@ export function TerminalListPage() {
               dataSource={currentTeam ? filtered : []}
               loading={loading || teamsLoading}
               onRow={(record) => ({
-                onDoubleClick: () => openTerminal(record),
+                onDoubleClick: () => handleConnect(record),
                 className: "tt-row-clickable",
               })}
               pagination={{
@@ -353,10 +378,7 @@ export function TerminalListPage() {
       </div>
       <TerminalDetailDrawer
         onClose={() => setDetail(null)}
-        onConnect={(terminal) => {
-          setDetail(null);
-          openTerminal(terminal);
-        }}
+        onConnect={handleConnect}
         open={detail !== null}
         terminal={detail}
       />

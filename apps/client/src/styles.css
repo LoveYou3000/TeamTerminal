@@ -1,4 +1,4 @@
-/* 全局样式：设计变量、基础样式、侧边栏、页头与卡片、登录页、终端页。 */
+/* 全局样式：设计变量、基础样式、侧边栏、页头与卡片、登录页、终端页、终端标签栏。 */
 
 /* ========== 设计变量（与 theme.ts 的 antd token 保持一致） ========== */
 
@@ -124,8 +124,11 @@ body {
   height: 100%;
 }
 
+/* 纵向 flex：页面根节点（.tt-page / .tt-term）撑满剩余高度，内容更长时在这里滚动 */
 .tt-content {
-  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: auto;
 }
 
@@ -296,10 +299,30 @@ body {
   white-space: nowrap;
 }
 
+/* 侧边栏菜单项的文字 + 徽标 */
+.tt-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 「终端」菜单后面的小徽标：当前打开的终端数 */
+.tt-sider-count {
+  min-width: 18px;
+  padding: 0 5px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  background: var(--tt-primary);
+  border-radius: 999px;
+}
+
 /* ========== 页面骨架 ========== */
 
 .tt-page {
-  min-height: 100%;
+  flex: 1 0 auto;
   padding: 24px 28px 40px;
   animation: tt-fade-up 0.28s cubic-bezier(0.215, 0.61, 0.355, 1);
 }
@@ -441,6 +464,24 @@ body {
   min-width: 0;
 }
 
+/* 名称这一行：已打开的终端在名称前有个状态点 */
+.tt-term-cell-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tt-term-cell-name > .ant-typography {
+  min-width: 0;
+}
+
+.tt-open-dot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
 /* 名称下方的备注：单行省略，宽度由所在列决定 */
 .tt-term-cell-notes {
   font-size: 12px;
@@ -578,8 +619,9 @@ body {
 .tt-term {
   position: relative;
   display: flex;
+  flex: 1;
   flex-direction: column;
-  height: 100%;
+  min-height: 0;
   background: var(--tt-term-bg);
 }
 
@@ -611,7 +653,7 @@ body {
   line-height: 1.4;
 }
 
-/* 连接状态：小圆点 + 文字 */
+/* 连接状态：小圆点 + 文字。圆点颜色由 tt-phase--* 决定，标签栏和列表里也复用 */
 .tt-status {
   display: inline-flex;
   align-items: center;
@@ -625,24 +667,32 @@ body {
 }
 
 .tt-status-dot {
+  flex: none;
   width: 7px;
   height: 7px;
   background: var(--tt-text-tertiary);
   border-radius: 50%;
 }
 
-.tt-status--connected .tt-status-dot {
+.tt-phase--connected .tt-status-dot {
   background: #16a34a;
-  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
 }
 
-.tt-status--connecting .tt-status-dot {
+.tt-phase--connecting .tt-status-dot {
   background: var(--tt-primary);
   animation: tt-pulse 1s ease-in-out infinite;
 }
 
-.tt-status--closed .tt-status-dot {
+.tt-phase--closed .tt-status-dot {
   background: #dc2626;
+}
+
+/* 头部状态胶囊里的圆点带一圈光晕 */
+.tt-status--connected .tt-status-dot {
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+}
+
+.tt-status--closed .tt-status-dot {
   box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
 }
 
@@ -667,6 +717,14 @@ body {
   backdrop-filter: blur(8px);
 }
 
+/* 终端视图区域：当前标签的宿主元素（由 TerminalSession 持有）挪进来放在这里 */
+.tt-term-area {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 /* xterm 宿主：内边距会计入 fit 计算（见 fitToHost） */
 .tt-term-host {
   flex: 1;
@@ -674,6 +732,128 @@ body {
   padding: 10px 8px 10px 14px;
   overflow: hidden;
   background: var(--tt-term-bg);
+}
+
+/* 停放区：不在视图中的终端的宿主元素放这里；xterm 对不可见元素会暂停渲染 */
+.tt-term-park {
+  display: none;
+}
+
+/* ========== 终端标签栏 ========== */
+
+.tt-tabs {
+  flex: none;
+  background: var(--tt-bg);
+  border-bottom: 1px solid var(--tt-border);
+}
+
+/* 标签太多时横向滚动，但不显示滚动条 */
+.tt-tabs-list {
+  display: flex;
+  min-height: 44px;
+  padding: 6px 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.tt-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+
+/* 每个标签尽量等宽；放不下时收窄到 MIN 宽度，再放不下就在上面横向滚动 */
+.tt-tab {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 108px;
+  max-width: 220px;
+  height: 32px;
+  color: var(--tt-text-secondary);
+  border: 1px solid transparent;
+  border-radius: var(--tt-radius);
+}
+
+.tt-tab:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.tt-tab--active,
+.tt-tab--active:hover {
+  color: var(--tt-text);
+  background: var(--tt-surface);
+  border-color: var(--tt-border);
+  box-shadow: var(--tt-shadow-sm);
+}
+
+.tt-tab-btn {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 10px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.tt-tab-btn:focus-visible {
+  outline: 2px solid var(--tt-primary);
+  outline-offset: -2px;
+}
+
+.tt-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 关闭按钮：当前标签和悬停时显示，其余时候隐藏但保留占位（低优先级的规则写前面） */
+.tt-tab-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 4px;
+  color: var(--tt-text-tertiary);
+  font-size: 10px;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.tt-tab-close:hover {
+  color: var(--tt-text);
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.tt-tab-close:focus-visible,
+.tt-tab--active .tt-tab-close {
+  opacity: 1;
+}
+
+.tt-tab-close:focus-visible {
+  outline: 2px solid var(--tt-primary);
+  outline-offset: -2px;
+}
+
+.tt-tab:hover .tt-tab-close {
+  opacity: 1;
 }
 
 /* ========== 我的团队 ========== */
