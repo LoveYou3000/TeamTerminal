@@ -1,0 +1,23 @@
+# Docker 构建上下文（仓库根目录）里不需要的东西。
+# data/ 里有本地开发用的数据库和密钥文件，绝不能打进镜像。
+
+.git
+.zcode
+
+# 依赖与构建产物：镜像里会重新安装和构建
+**/node_modules
+dist
+*.tsbuildinfo
+
+# 运行时数据
+data
+
+# Tauri / Rust
+apps/client/src-tauri/target
+apps/client/src-tauri/gen
+
+# 本地环境
+.env
+.env.*
+*.log
+.DS_Store
