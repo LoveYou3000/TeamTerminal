@@ -8,6 +8,7 @@
 - **直接连接**：client 从 server 取到连接信息后直接 SSH 连接目标主机，server 不做中继。
 - **多终端标签**：同时打开多台终端，在标签栏之间切换；切到别的标签或回到列表页，连接都不会断。
 - **审计**：登录、权限变更、取用连接信息都有记录；每条终端都保留连接记录（谁、何时、多久）。
+- **凭据轮换提醒**：给终端的密码或私钥设置有效期，每次更换后自动重新计时；到期前 30 天在列表里标记，后台能看待轮换的终端和轮换历史。
 
 ## 架构
 
@@ -38,10 +39,10 @@
 
 「终端」是一条保存好的连接信息。团队成员对终端的权限只有两档：
 
-| 权限             | 能做什么                                                                   |
-| ---------------- | -------------------------------------------------------------------------- |
-| **只读**（默认） | 查看连接信息（含密码）、连接终端。不能修改连接信息。                       |
-| **读写**         | 在只读的基础上，可以修改名称、地址、端口、用户名、密码或私钥、标签、备注。 |
+| 权限             | 能做什么                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| **只读**（默认） | 查看连接信息（含密码）、连接终端。不能修改连接信息。                                   |
+| **读写**         | 在只读的基础上，可以修改名称、地址、端口、用户名、密码或私钥、凭据有效期、标签、备注。 |
 
 规则：
 
@@ -51,6 +52,16 @@
 - 只有团队管理员和终端创建者能**删除**终端。
 - 任何成员都可以新建终端，也可以创建自己的团队（创建者即团队管理员）。
 - 成员账号由平台管理员创建，团队管理员只能添加已存在的账号。
+- **凭据有效期**属于连接信息，同样需要读写权限才能设置。每次更换密码或私钥都会记一条轮换记录（谁、何时），团队内所有成员都能看。
+
+### 凭据轮换提醒
+
+在新建或编辑终端时填写「凭据有效期」（天数，留空表示不提醒）。到期时间从最近一次设置或更换密码 / 私钥的时间起算，每次更换后自动重新计时，不需要手动改日期。
+
+- 到期前 30 天，终端列表里名称旁会出现「N 天后到期」，过期后变成「已过期 N 天」；筛选条的「凭据状态」可以只看需要轮换的终端。
+- 对终端有读写权限的人打开列表时，顶部会提示自己有几台终端需要处理；只读成员只看到标记，不出现提示。
+- 终端详情抽屉里有完整的轮换记录。
+- 平台管理员在后台的「凭据轮换」页可以看全平台待轮换的终端（带创建人，方便找人）和轮换记录，概览页有「待轮换凭据」计数。
 
 ## 快速开始
 
@@ -213,17 +224,19 @@ cd apps/client/src-tauri && cargo test   # Rust SSH 核心（对着假主机做�
 
 前缀 `/api`。client 用 `Authorization: Bearer <token>`，admin 后台用 cookie。
 
-| 区域     | 接口                                                                                              |
-| -------- | ------------------------------------------------------------------------------------------------- |
-| 认证     | `POST auth/login`、`POST auth/logout`、`GET auth/me`、`POST auth/change-password`                 |
-| 团队     | `GET teams`、`POST teams`、`GET teams/:id`、成员的增删查改（`/teams/:id/members`）                |
-| 权限矩阵 | `GET` / `PUT teams/:id/permissions`（仅团队管理员）                                               |
-| 终端     | `GET teams/:id/terminals`、`POST teams/:id/terminals`、`GET` / `PATCH` / `DELETE terminals/:id`   |
-| 连接     | `POST terminals/:id/credential`（取连接信息，同时记一条连接记录）、`POST terminal-access/:id/end` |
-| 平台管理 | `/admin/stats`、`/admin/users*`、`/admin/teams*`、`/admin/audit-logs`、`/admin/terminal-access`   |
-| 其他     | `GET health`                                                                                      |
+| 区域     | 接口                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 认证     | `POST auth/login`、`POST auth/logout`、`GET auth/me`、`POST auth/change-password`                                        |
+| 团队     | `GET teams`、`POST teams`、`GET teams/:id`、成员的增删查改（`/teams/:id/members`）                                       |
+| 权限矩阵 | `GET` / `PUT teams/:id/permissions`（仅团队管理员）                                                                      |
+| 终端     | `GET teams/:id/terminals`、`POST teams/:id/terminals`、`GET` / `PATCH` / `DELETE terminals/:id`                          |
+| 连接     | `POST terminals/:id/credential`（取连接信息，同时记一条连接记录）、`POST terminal-access/:id/end`                        |
+| 轮换记录 | `GET terminals/:id/rotations`（团队成员可读，新的在前，最多 50 条）                                                      |
+| 平台管理 | `/admin/stats`、`/admin/users*`、`/admin/teams*`、`/admin/audit-logs`、`/admin/terminal-access`                          |
+|          | `/admin/terminal-credentials`（设置了有效期的终端，`status=due\|expired\|expiring\|all`）、`/admin/credential-rotations` |
+| 其他     | `GET health`                                                                                                             |
 
-所有终端相关的响应都不包含密码或私钥，只有 `POST terminals/:id/credential` 例外。
+所有终端相关的响应都不包含密码或私钥，只有 `POST terminals/:id/credential` 例外。轮换记录只有时间、操作人和认证方式，不含凭据内容。
 
 ## 已知局限
 
@@ -234,6 +247,7 @@ cd apps/client/src-tauri && cargo test   # Rust SSH 核心（对着假主机做�
 - 客户端的服务器地址在打包时固定，换地址需要改 `apps/client/app.config.json` 后重新打包并分发。
 - 界面只有中文，数据库只支持 SQLite（单实例）。
 - 主机指纹采用首次连接时信任（TOFU）：第一次连接会让用户确认指纹，之后指纹变化会拒绝连接。
+- 凭据到期只提醒，不阻止连接：到期后仍然可以取用连接信息、连接终端。
 
 后续计划见 [ROADMAP.md](ROADMAP.md)。
 

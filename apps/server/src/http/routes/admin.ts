@@ -4,9 +4,28 @@ import {
   adminUserCreateSchema,
   adminUserUpdateSchema,
   auditLogQuerySchema,
+  DAY_MS,
+  paginationSchema,
+  ROTATION_REMINDER_DAYS,
   terminalAccessQuerySchema,
+  terminalCredentialQuerySchema,
 } from "@tt/shared";
-import { and, count, desc, eq, inArray, isNotNull, isNull, ne, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lte,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { MiddlewareHandler } from "hono";
 import { Hono } from "hono";
@@ -23,15 +42,28 @@ import {
 } from "../../db/schema";
 import { hashPassword } from "../../services/auth";
 import { createTeam, loadTeamStats } from "../../services/teams";
+import { listCredentialRotations } from "../../services/terminals";
 import { newId, nowIso } from "../../version";
 import type { AppDeps } from "../app";
 import type { AppEnv } from "../context";
-import { toAdminTeam, toAuditLog, toTerminalAccess, toUserPublic } from "../dto";
+import {
+  toAdminTeam,
+  toAdminTerminalCredential,
+  toAuditLog,
+  toTerminalAccess,
+  toUserPublic,
+} from "../dto";
 import { badRequest, HttpError, notFound } from "../errors";
 import { parseBody, parseQuery } from "../validate";
 
 function countRows(db: DrizzleDb, table: SQLiteTable, condition?: SQL): number {
   return db.select({ total: count() }).from(table).where(condition).get()?.total ?? 0;
+}
+
+/** 名称或地址包含关键字（通配符按空格处理，不当成 LIKE 语法）。 */
+function matchesKeyword(keyword: string): SQL {
+  const pattern = `%${keyword.replace(/[%_]/g, " ")}%`;
+  return sql`(${like(terminals.name, pattern)} OR ${like(terminals.address, pattern)})`;
 }
 
 /** 平台管理接口，仅平台管理员可用（由 app.ts 挂上的中间件保证）。 */
@@ -52,11 +84,19 @@ export function adminRoutes(
   };
 
   app.get("/stats", (c) => {
+    const now = nowIso(deps.now());
+    const soon = nowIso(new Date(deps.now().getTime() + ROTATION_REMINDER_DAYS * DAY_MS));
     return c.json({
       users: countRows(db, users),
       teams: countRows(db, teams),
       terminals: countRows(db, terminals),
       activeAccess: countRows(db, terminalAccess, isNull(terminalAccess.endedAt)),
+      expiredCredentials: countRows(db, terminals, lte(terminals.credentialExpiresAt, now)),
+      expiringCredentials: countRows(
+        db,
+        terminals,
+        and(gt(terminals.credentialExpiresAt, now), lte(terminals.credentialExpiresAt, soon)),
+      ),
     });
   });
 
@@ -306,6 +346,62 @@ export function adminRoutes(
       page: query.page,
       pageSize: query.pageSize,
     });
+  });
+
+  // ---------- 凭据轮换 ----------
+
+  /** 设置了有效期的终端及到期状态，按到期时间从早到晚。 */
+  app.get("/terminal-credentials", (c) => {
+    const query = parseQuery(terminalCredentialQuerySchema, c);
+    const now = nowIso(deps.now());
+    const soon = nowIso(new Date(deps.now().getTime() + ROTATION_REMINDER_DAYS * DAY_MS));
+    const conditions: SQL[] = [
+      isNotNull(terminals.rotationPeriodDays),
+      isNotNull(terminals.credentialExpiresAt),
+    ];
+    if (query.status === "expired") {
+      conditions.push(lte(terminals.credentialExpiresAt, now));
+    } else if (query.status === "expiring") {
+      conditions.push(
+        gt(terminals.credentialExpiresAt, now),
+        lte(terminals.credentialExpiresAt, soon),
+      );
+    } else if (query.status === "due") {
+      conditions.push(lte(terminals.credentialExpiresAt, soon));
+    }
+    if (query.keyword) {
+      conditions.push(matchesKeyword(query.keyword));
+    }
+    const where = and(...conditions);
+    const rows = db
+      .select({
+        terminal: terminals,
+        teamName: teams.name,
+        creator: { id: users.id, username: users.username, displayName: users.displayName },
+      })
+      .from(terminals)
+      .leftJoin(teams, eq(terminals.teamId, teams.id))
+      .leftJoin(users, eq(terminals.createdById, users.id))
+      .where(where)
+      .orderBy(asc(terminals.credentialExpiresAt), terminals.name)
+      .limit(query.pageSize)
+      .offset((query.page - 1) * query.pageSize)
+      .all();
+    return c.json({
+      items: rows.flatMap(({ terminal, teamName, creator }) => {
+        const item = toAdminTerminalCredential(terminal, { teamName: teamName ?? "", creator });
+        return item ? [item] : [];
+      }),
+      total: countRows(db, terminals, where),
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+  });
+
+  /** 全平台的凭据轮换记录，包括已经删除的终端。 */
+  app.get("/credential-rotations", (c) => {
+    const query = parseQuery(paginationSchema, c);
+    return c.json(listCredentialRotations(db, { page: query.page, pageSize: query.pageSize }));
   });
 
   return app;

@@ -1101,6 +1101,16 @@ body {
   font-weight: 500;
 }
 
+/* 抽屉里的「凭据轮换」区块：说明表格下面接轮换记录时间线 */
+.tt-drawer-section {
+  margin-top: 24px;
+}
+
+.tt-rotation-timeline {
+  margin-top: 16px;
+  padding-top: 8px;
+}
+
 /* ========== 动效 ========== */
 
 @keyframes tt-fade-up {

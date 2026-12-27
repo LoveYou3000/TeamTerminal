@@ -1,6 +1,7 @@
 import {
   AuditOutlined,
   DashboardOutlined,
+  KeyOutlined,
   LogoutOutlined,
   TeamOutlined,
   UserOutlined,
@@ -18,6 +19,7 @@ const MENU_ITEMS: MenuProps["items"] = [
   { key: "/", icon: <DashboardOutlined />, label: "概览" },
   { key: "/users", icon: <UserOutlined />, label: "用户" },
   { key: "/teams", icon: <TeamOutlined />, label: "团队" },
+  { key: "/credentials", icon: <KeyOutlined />, label: "凭据轮换" },
   { key: "/audit", icon: <AuditOutlined />, label: "审计" },
 ];
 

@@ -10,14 +10,20 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import type { Terminal } from "@tt/shared";
-import { collectTags, EMPTY_FILTER, filterTerminals } from "@tt/shared";
+import {
+  collectTags,
+  credentialStatus,
+  EMPTY_FILTER,
+  filterTerminals,
+  ROTATION_REMINDER_DAYS,
+} from "@tt/shared";
 import { TerminalFilterBar } from "@tt/ui";
-import { App, Button, Card, Empty, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Card, Empty, Space, Table, Tag, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { getApi } from "../api/session";
-import { PermissionTag } from "../components/Badges";
+import { CredentialStatusTag, PermissionTag } from "../components/Badges";
 import { PageHeader } from "../components/PageHeader";
 import { TerminalDetailDrawer } from "../components/TerminalDetailDrawer";
 import { TerminalFormModal } from "../components/TerminalFormModal";
@@ -85,6 +91,16 @@ export function TerminalListPage() {
   const tagOptions = useMemo(() => tags.map((tag) => tag.name), [tags]);
   const filtered = useMemo(() => filterTerminals(terminals, filter), [terminals, filter]);
 
+  /** 我能修改的终端里，凭据已过期或即将到期的数量。提醒只给能处理的人。 */
+  const dueCount = useMemo(
+    () =>
+      terminals.filter((terminal) => {
+        const status = credentialStatus(terminal.credentialExpiresAt);
+        return terminal.myPermission === "rw" && (status === "expired" || status === "expiring");
+      }).length,
+    [terminals],
+  );
+
   /** 已打开的终端名称前的小圆点；没打开时为 null。 */
   function renderOpenDot(terminal: Terminal): ReactNode {
     const phase = opened.get(terminal.id);
@@ -147,6 +163,7 @@ export function TerminalListPage() {
               <Typography.Text ellipsis strong>
                 {name}
               </Typography.Text>
+              <CredentialStatusTag expiresAt={record.credentialExpiresAt} />
             </span>
             {record.notes ? (
               <Typography.Text className="tt-term-cell-notes" ellipsis type="secondary">
@@ -343,6 +360,25 @@ export function TerminalListPage() {
         title="终端"
       />
       <div className="tt-stack">
+        {dueCount > 0 ? (
+          <Card className="tt-card tt-toolbar">
+            <Alert
+              action={
+                <Button
+                  size="small"
+                  type="primary"
+                  onClick={() => setFilter({ ...EMPTY_FILTER, credential: "due" })}
+                >
+                  查看待轮换的终端
+                </Button>
+              }
+              description="在主机上更换密码或私钥后，编辑终端填入新的凭据，就会记录一次轮换并重新计时。"
+              message={`你有 ${dueCount} 台终端的凭据已过期或将在 ${ROTATION_REMINDER_DAYS} 天内到期`}
+              showIcon
+              type="warning"
+            />
+          </Card>
+        ) : null}
         {terminals.length > 0 ? (
           <Card className="tt-card tt-toolbar">
             <TerminalFilterBar onChange={setFilter} tags={tags} value={filter} />

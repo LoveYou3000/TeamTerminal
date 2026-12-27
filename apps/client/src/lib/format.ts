@@ -11,6 +11,15 @@ export function formatDateTime(iso: string): string {
   return date.toLocaleString("zh-CN", { hour12: false });
 }
 
+/** 只有日期（YYYY-MM-DD），用于到期日这类不关心具体时间的场合。 */
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 /** 紧凑的本地时间（MM-DD HH:mm），用于表格；不是今年的日期带上年份。 */
 export function formatShortDateTime(iso: string): string {
   const date = new Date(iso);

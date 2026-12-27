@@ -1,9 +1,18 @@
-import type { Terminal } from "@tt/shared";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import type { CredentialRotation, Paged, Terminal, TerminalAuthKind } from "@tt/shared";
+import { credentialExpiresAt } from "@tt/shared";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { DrizzleDb } from "../db/client";
 import type { TagRow, TerminalRow } from "../db/schema";
-import { permissions, tags, terminals, terminalTags, users } from "../db/schema";
-import { type CreatorRef, toTerminal } from "../http/dto";
+import {
+  permissions,
+  tags,
+  teams,
+  terminalCredentialRotations,
+  terminals,
+  terminalTags,
+  users,
+} from "../db/schema";
+import { type CreatorRef, toCredentialRotation, toTerminal } from "../http/dto";
 import { forbidden, notFound } from "../http/errors";
 import { newId, nowIso } from "../version";
 import { resolveAccess } from "./permissions";
@@ -181,4 +190,68 @@ export function requireDeletableTerminal(
     throw forbidden("只有团队管理员和终端创建者可以删除终端");
   }
   return terminal;
+}
+
+/** 记一条凭据轮换记录。只记元数据，不含凭据内容；调用方放在事务里。 */
+export function recordRotation(
+  db: DrizzleDb,
+  input: {
+    terminalId: string;
+    terminalName: string;
+    teamId: string;
+    userId: string;
+    authKind: TerminalAuthKind;
+    kind: "create" | "rotate";
+    rotatedAt: string;
+    periodDays: number | null;
+  },
+): void {
+  const teamName =
+    db.select({ name: teams.name }).from(teams).where(eq(teams.id, input.teamId)).get()?.name ?? "";
+  db.insert(terminalCredentialRotations)
+    .values({
+      id: newId(),
+      userId: input.userId,
+      teamId: input.teamId,
+      teamName,
+      terminalId: input.terminalId,
+      terminalName: input.terminalName,
+      authKind: input.authKind,
+      kind: input.kind,
+      rotatedAt: input.rotatedAt,
+      periodDays: input.periodDays,
+      expiresAt: credentialExpiresAt(input.rotatedAt, input.periodDays),
+    })
+    .run();
+}
+
+/** 凭据轮换记录，新的在前。传 terminalId 只看一条终端；不传是全平台（后台）。 */
+export function listCredentialRotations(
+  db: DrizzleDb,
+  options: { terminalId?: string; page: number; pageSize: number },
+): Paged<CredentialRotation> {
+  const where =
+    options.terminalId === undefined
+      ? undefined
+      : eq(terminalCredentialRotations.terminalId, options.terminalId);
+  const rows = db
+    .select({
+      rotation: terminalCredentialRotations,
+      user: { username: users.username, displayName: users.displayName },
+    })
+    .from(terminalCredentialRotations)
+    .leftJoin(users, eq(terminalCredentialRotations.userId, users.id))
+    .where(where)
+    .orderBy(desc(terminalCredentialRotations.rotatedAt), desc(terminalCredentialRotations.id))
+    .limit(options.pageSize)
+    .offset((options.page - 1) * options.pageSize)
+    .all();
+  const total =
+    db.select({ total: count() }).from(terminalCredentialRotations).where(where).get()?.total ?? 0;
+  return {
+    items: rows.map((row) => toCredentialRotation(row.rotation, row.user)),
+    total,
+    page: options.page,
+    pageSize: options.pageSize,
+  };
 }

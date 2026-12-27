@@ -5,6 +5,7 @@ import { createHashRouter, Navigate, RouterProvider } from "react-router";
 import { AuthProvider } from "./auth";
 import { ProtectedLayout } from "./components/ProtectedLayout";
 import { AuditPage } from "./pages/AuditPage";
+import { CredentialPage } from "./pages/CredentialPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { TeamsPage } from "./pages/TeamsPage";
@@ -20,6 +21,7 @@ const router = createHashRouter([
       { index: true, element: <OverviewPage /> },
       { path: "users", element: <UsersPage /> },
       { path: "teams", element: <TeamsPage /> },
+      { path: "credentials", element: <CredentialPage /> },
       { path: "audit", element: <AuditPage /> },
     ],
   },

@@ -8,6 +8,19 @@ export const TEAM_ROLE_LABELS = {
   member: "成员",
 } as const;
 
+export const TERMINAL_AUTH_KIND_LABELS = {
+  password: "密码",
+  private_key: "私钥",
+} as const;
+
+/** 凭据到期状态的筛选项文案（client 的列表筛选和 admin 共用）。 */
+export const CREDENTIAL_FILTER_LABELS = {
+  all: "全部",
+  due: "需要轮换",
+  expiring: "即将到期",
+  expired: "已过期",
+} as const;
+
 /** 审计动作名（server 写入，admin 界面用于筛选和显示）。 */
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "user.login": "登录",

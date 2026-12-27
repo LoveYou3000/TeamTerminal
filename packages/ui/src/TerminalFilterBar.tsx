@@ -1,4 +1,11 @@
-import { EMPTY_FILTER, type Tag, type TagsMode, type TerminalFilter } from "@tt/shared";
+import {
+  CREDENTIAL_FILTER_LABELS,
+  type CredentialStatusFilter,
+  EMPTY_FILTER,
+  type Tag,
+  type TagsMode,
+  type TerminalFilter,
+} from "@tt/shared";
 import { Input, Segmented, Select, Space } from "antd";
 
 export interface TerminalFilterBarProps {
@@ -8,7 +15,14 @@ export interface TerminalFilterBarProps {
   onChange: (next: TerminalFilter) => void;
 }
 
-/** 标签多选 + 任一/全部切换 + 关键字搜索。 */
+/** 凭据状态筛选：不选就是全部。 */
+const CREDENTIAL_OPTIONS: { value: CredentialStatusFilter; label: string }[] = [
+  { value: "due", label: CREDENTIAL_FILTER_LABELS.due },
+  { value: "expired", label: CREDENTIAL_FILTER_LABELS.expired },
+  { value: "expiring", label: CREDENTIAL_FILTER_LABELS.expiring },
+];
+
+/** 标签多选 + 任一/全部切换 + 凭据状态 + 关键字搜索。 */
 export function TerminalFilterBar({ tags, value, onChange }: TerminalFilterBarProps) {
   const patch = (partial: Partial<TerminalFilter>) =>
     onChange({ ...EMPTY_FILTER, ...value, ...partial });
@@ -36,6 +50,17 @@ export function TerminalFilterBar({ tags, value, onChange }: TerminalFilterBarPr
           { label: "满足全部", value: "all" },
         ]}
         value={value.tagsMode}
+      />
+      <Select
+        allowClear
+        onChange={(credential: CredentialStatusFilter | undefined) =>
+          patch({ credential: credential ?? "all" })
+        }
+        options={CREDENTIAL_OPTIONS}
+        placeholder="凭据状态"
+        popupMatchSelectWidth={false}
+        style={{ width: 132 }}
+        value={value.credential === "all" ? undefined : value.credential}
       />
       <Input.Search
         allowClear
