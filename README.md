@@ -194,7 +194,7 @@ docker run -d --name teamterminal \
 
 配置项和直接运行二进制时完全一样，通过环境变量传入（见 [配置项](#配置项)）。数据库和密钥文件都在 `/data`，挂载卷来持久化：用命名卷可以直接用；绑定宿主机目录时要保证容器里的用户写得进去（`chown -R 10001:10001 <目录>`）。
 
-推送 `client-v*` tag 时，发布流程会把镜像推到 GitHub Packages：`ghcr.io/<用户名>/<仓库名>/server`（全小写，例如 `ghcr.io/loveyou3000/teamterminal/server:0.1.2`），tag 为对应的版本号和 `latest`，包含 linux/amd64 和 linux/arm64 两个平台。镜像首次发布后默认是私有的，拉取前需要 `docker login ghcr.io`，或者在 GitHub 的 Packages 设置里把它改成公开。
+推送 `client-v*` tag 时，发布流程会把镜像推到 GitHub Packages：`ghcr.io/<用户名>/<仓库名>/server`（全小写，例如 `ghcr.io/loveyou3000/teamterminal/server:0.1.2`），tag 为对应的版本号和 `latest`，包含 linux/amd64 和 linux/arm64 两个平台。仓库是公开的，发布出去的镜像也是公开的，可以直接 `docker pull`；如果以后把仓库或这个镜像改成私有，拉取前需要先 `docker login ghcr.io`。
 
 ### 桌面客户端
 
