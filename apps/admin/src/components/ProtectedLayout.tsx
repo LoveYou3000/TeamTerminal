@@ -3,6 +3,7 @@ import {
   DashboardOutlined,
   KeyOutlined,
   LogoutOutlined,
+  NotificationOutlined,
   TeamOutlined,
   UserOutlined,
 } from "@ant-design/icons";
@@ -19,6 +20,7 @@ const MENU_ITEMS: MenuProps["items"] = [
   { key: "/", icon: <DashboardOutlined />, label: "概览" },
   { key: "/users", icon: <UserOutlined />, label: "用户" },
   { key: "/teams", icon: <TeamOutlined />, label: "团队" },
+  { key: "/messages", icon: <NotificationOutlined />, label: "站内信" },
   { key: "/credentials", icon: <KeyOutlined />, label: "凭据轮换" },
   { key: "/audit", icon: <AuditOutlined />, label: "审计" },
 ];

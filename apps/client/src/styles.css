@@ -319,6 +319,11 @@ body {
   border-radius: 999px;
 }
 
+/* 「消息」菜单后面的未读徽标用红色，和终端数区分开，提示有新东西要看 */
+.tt-sider-count--unread {
+  background: #dc2626;
+}
+
 /* ========== 页面骨架 ========== */
 
 .tt-page {
@@ -1109,6 +1114,131 @@ body {
 .tt-rotation-timeline {
   margin-top: 16px;
   padding-top: 8px;
+}
+
+/* ========== 站内信 ========== */
+
+.tt-message-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.tt-message-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* 一条消息：左侧未读圆点，右侧是「打开」按钮（占满第一行）和它下面的操作按钮。点打开区域即标为已读。 */
+.tt-message {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  column-gap: 14px;
+  row-gap: 8px;
+  padding: 16px 20px;
+  transition: background-color 0.15s;
+}
+
+.tt-message + .tt-message {
+  border-top: 1px solid var(--tt-border-light);
+}
+
+.tt-message:hover {
+  background: var(--tt-hover);
+}
+
+/* 圆点始终占位，已读时透明，两种状态左边对齐 */
+.tt-message-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  background: #dc2626;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.tt-message--unread .tt-message-dot {
+  opacity: 1;
+}
+
+/* 把原生按钮的外观全部去掉，只剩内容 */
+.tt-message-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.tt-message-open:focus-visible {
+  outline: 2px solid var(--tt-primary);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.tt-message-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tt-message-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-message--unread .tt-message-title {
+  font-weight: 600;
+}
+
+.tt-message-time {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.tt-message-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--tt-text-secondary);
+  font-size: 12px;
+}
+
+.tt-message-unread-tag {
+  color: #dc2626;
+}
+
+/* 正文按原样显示：保留换行，长串也能折行 */
+.tt-message-body {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* 操作按钮在第二行、和打开区域同一列；负外边距抵消 antd 小按钮的左内边距，和标题左对齐 */
+.tt-message-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -8px;
 }
 
 /* ========== 动效 ========== */

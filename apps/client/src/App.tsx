@@ -9,6 +9,7 @@ import { SERVER_CONFIG } from "./config";
 import { ConfigErrorPage } from "./pages/ConfigErrorPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
+import { MessagesPage } from "./pages/MessagesPage";
 import { TeamSettingsPage } from "./pages/TeamSettingsPage";
 import { TeamsPage } from "./pages/TeamsPage";
 import { TerminalListPage } from "./pages/TerminalListPage";
@@ -34,6 +35,7 @@ export function App({ bootUser }: { bootUser: UserPublic | null }) {
             { path: "terminal/:id", element: <TerminalPage /> },
             { path: "teams", element: <TeamsPage /> },
             { path: "teams/:id/settings", element: <TeamSettingsPage /> },
+            { path: "messages", element: <MessagesPage /> },
             { path: "me", element: <MePage /> },
           ],
         },

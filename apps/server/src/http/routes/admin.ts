@@ -1,4 +1,5 @@
 import {
+  adminMessageSendSchema,
   adminResetPasswordSchema,
   adminTeamCreateSchema,
   adminUserCreateSchema,
@@ -41,12 +42,19 @@ import {
   users,
 } from "../../db/schema";
 import { hashPassword } from "../../services/auth";
+import {
+  createMessage,
+  listMessages,
+  listRecipients,
+  resolveRecipients,
+} from "../../services/messages";
 import { createTeam, loadTeamStats } from "../../services/teams";
 import { listCredentialRotations } from "../../services/terminals";
 import { newId, nowIso } from "../../version";
 import type { AppDeps } from "../app";
 import type { AppEnv } from "../context";
 import {
+  toAdminMessage,
   toAdminTeam,
   toAdminTerminalCredential,
   toAuditLog,
@@ -402,6 +410,57 @@ export function adminRoutes(
   app.get("/credential-rotations", (c) => {
     const query = parseQuery(paginationSchema, c);
     return c.json(listCredentialRotations(db, { page: query.page, pageSize: query.pageSize }));
+  });
+
+  // ---------- 站内信 ----------
+
+  /** 所有站内信（管理员发的和系统产生的），新的在前。 */
+  app.get("/messages", (c) => {
+    const query = parseQuery(paginationSchema, c);
+    return c.json(listMessages(db, query));
+  });
+
+  /** 发送站内信。全体用户 / 按团队 / 指定用户可以任意组合，同一用户只收到一份。 */
+  app.post("/messages", async (c) => {
+    const actor = c.get("user");
+    const input = await parseBody(adminMessageSendSchema, c);
+    const recipientIds = resolveRecipients(db, input);
+    const row = createMessage(db, {
+      kind: "admin",
+      senderId: actor.id,
+      title: input.title,
+      body: input.body,
+      recipientIds,
+    });
+    audit({
+      actorId: actor.id,
+      action: "admin.message_send",
+      targetType: "message",
+      targetId: row.id,
+      detail: {
+        title: row.title,
+        allUsers: input.allUsers,
+        teamCount: input.teamIds.length,
+        userCount: input.userIds.length,
+        recipientCount: recipientIds.length,
+      },
+      ip: c.get("ip"),
+    });
+    return c.json(
+      {
+        message: toAdminMessage(
+          row,
+          { id: actor.id, username: actor.username, displayName: actor.displayName },
+          { recipientCount: recipientIds.length, readCount: 0 },
+        ),
+      },
+      201,
+    );
+  });
+
+  app.get("/messages/:id/recipients", (c) => {
+    const query = parseQuery(paginationSchema, c);
+    return c.json(listRecipients(db, c.req.param("id"), query));
   });
 
   return app;

@@ -1,8 +1,11 @@
 import type {
+  AdminMessage,
+  AdminMessageRecipient,
   AdminTeam,
   AdminTerminalCredential,
   AuditLog,
   CredentialRotation,
+  Message,
   Team,
   TeamMember,
   TeamRole,
@@ -12,6 +15,7 @@ import type {
 } from "@tt/shared";
 import type {
   AuditLogRow,
+  MessageRow,
   TagRow,
   TeamRow,
   TerminalAccessRow,
@@ -202,5 +206,59 @@ export function toAdminTerminalCredential(
     rotationPeriodDays,
     credentialRotatedAt: row.credentialRotatedAt ?? row.createdAt,
     credentialExpiresAt,
+  };
+}
+
+/** left join 出来的发送人：系统消息没有发送人，各字段为 null。 */
+export type SenderJoin = {
+  id: string | null;
+  username: string | null;
+  displayName: string | null;
+} | null;
+
+function toSender(sender: SenderJoin): CreatorRef | null {
+  return sender?.id
+    ? { id: sender.id, username: sender.username ?? "", displayName: sender.displayName ?? "" }
+    : null;
+}
+
+/** 收件箱视角的站内信。 */
+export function toMessage(row: MessageRow, sender: SenderJoin, readAt: string | null): Message {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    body: row.body,
+    link: row.link,
+    sender: toSender(sender),
+    createdAt: row.createdAt,
+    readAt,
+  };
+}
+
+export function toAdminMessage(
+  row: MessageRow,
+  sender: SenderJoin,
+  counts: { recipientCount: number; readCount: number },
+): AdminMessage {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    body: row.body,
+    link: row.link,
+    sender: toSender(sender),
+    recipientCount: counts.recipientCount,
+    readCount: counts.readCount,
+    createdAt: row.createdAt,
+  };
+}
+
+export function toMessageRecipient(user: UserRow, readAt: string | null): AdminMessageRecipient {
+  return {
+    userId: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    readAt,
   };
 }

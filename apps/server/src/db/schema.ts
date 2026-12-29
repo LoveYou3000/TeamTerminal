@@ -189,6 +189,47 @@ export const terminalCredentialRotations = sqliteTable(
   ],
 );
 
+/**
+ * 站内信：一条消息对多个收件人，每人一行收件记录（message_recipients）。
+ * admin：平台管理员在后台发送，sender_id 是发送人；system：server 自己产生，sender_id 为空。
+ */
+export const messages = sqliteTable(
+  "messages",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ["admin", "system"] }).notNull(),
+    /** 发送人；系统消息为 null。账号目前不会被删除，所以不设外键，和 teams.created_by_id 一样。 */
+    senderId: text("sender_id"),
+    title: text("title").notNull(),
+    /** 纯文本，客户端原样显示（保留换行），不渲染 HTML。 */
+    body: text("body").notNull(),
+    /** 客户端内的跳转路径，例如 /terminal/<id>，供系统通知带用户去看对应页面；没有则为 null。 */
+    link: text("link"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("messages_created_at_idx").on(table.createdAt)],
+);
+
+/** 收件记录：谁收到了哪条消息、何时已读。用户删除站内信只删自己这一行。 */
+export const messageRecipients = sqliteTable(
+  "message_recipients",
+  {
+    messageId: text("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** null 表示未读。 */
+    readAt: text("read_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.messageId, table.userId] }),
+    // 收件箱按用户取，未读数只看 read_at 为空的行。
+    index("message_recipients_user_read_idx").on(table.userId, table.readAt),
+  ],
+);
+
 export const auditLogs = sqliteTable(
   "audit_logs",
   {
@@ -217,4 +258,6 @@ export type TagRow = typeof tags.$inferSelect;
 export type PermissionRow = typeof permissions.$inferSelect;
 export type TerminalAccessRow = typeof terminalAccess.$inferSelect;
 export type TerminalCredentialRotationRow = typeof terminalCredentialRotations.$inferSelect;
+export type MessageRow = typeof messages.$inferSelect;
+export type MessageRecipientRow = typeof messageRecipients.$inferSelect;
 export type AuditLogRow = typeof auditLogs.$inferSelect;

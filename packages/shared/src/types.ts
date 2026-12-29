@@ -228,3 +228,59 @@ export interface CredentialRotationQuery {
   page?: number;
   pageSize?: number;
 }
+
+// ---------- 站内信 ----------
+
+/** 站内信类型：admin 是平台管理员在后台发的，system 是 server 自己产生的。 */
+export type MessageKind = "admin" | "system";
+
+/** 按已读状态筛选收件箱。 */
+export type MessageFilter = "all" | "unread";
+
+/** 收件箱里的一条站内信（以当前用户的视角）。 */
+export interface Message {
+  id: string;
+  kind: MessageKind;
+  title: string;
+  /** 纯文本，保留换行。 */
+  body: string;
+  /** 客户端内的跳转路径（例如 /terminal/<id>）；没有则为 null。 */
+  link: string | null;
+  /** 发送人；系统消息为 null。 */
+  sender: TerminalUserRef | null;
+  createdAt: string;
+  /** 阅读时间；未读为 null。 */
+  readAt: string | null;
+}
+
+/** 后台视角的一条站内信（已发列表）。 */
+export interface AdminMessage {
+  id: string;
+  kind: MessageKind;
+  title: string;
+  body: string;
+  link: string | null;
+  sender: TerminalUserRef | null;
+  /** 仍在收件箱里的收件人数；收件人删除后减少。 */
+  recipientCount: number;
+  readCount: number;
+  createdAt: string;
+}
+
+export interface AdminMessageRecipient {
+  userId: string;
+  username: string;
+  displayName: string;
+  readAt: string | null;
+}
+
+/** 只有分页参数的列表查询。 */
+export interface PageQuery {
+  page?: number;
+  pageSize?: number;
+}
+
+export interface MessageQuery extends PageQuery {
+  /** 默认 all：全部；unread：只看未读。 */
+  filter?: MessageFilter;
+}
