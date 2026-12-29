@@ -9,6 +9,7 @@
 - **多终端标签**：同时打开多台终端，在标签栏之间切换；切到别的标签或回到列表页，连接都不会断。
 - **审计**：登录、权限变更、取用连接信息都有记录；每条终端都保留连接记录（谁、何时、多久）。
 - **凭据轮换提醒**：给终端的密码或私钥设置有效期，每次更换后自动重新计时；到期前 30 天在列表里标记，后台能看待轮换的终端和轮换历史。
+- **站内信**：平台管理员在后台给指定用户、指定团队或全体用户发通知，server 也能把系统通知发给指定的人；桌面客户端侧边栏有未读徽标，点开即读。
 
 ## 架构
 
@@ -26,14 +27,14 @@
         目标 Linux 主机                             平台管理员使用 admin 后台
 ```
 
-| 组件              | 目录                              | 说明                                                        |
-| ----------------- | --------------------------------- | ----------------------------------------------------------- |
-| `apps/server`     | Bun + Hono + bun:sqlite           | API、认证、权限、凭据加密、审计，并托管 admin 页面          |
-| `apps/admin`      | React + antd                      | 平台管理员使用：用户、团队、审计。由 server 托管在 `/admin` |
-| `apps/client`     | React + antd + xterm.js + Tauri 2 | 成员使用的桌面客户端，SSH 由 Rust 侧（`russh`）完成         |
-| `packages/shared` | TypeScript                        | 类型、zod 校验、API 客户端、筛选函数（三端共用）            |
-| `packages/ui`     | React                             | antd 主题、标签筛选条、标签选择器                           |
-| `scripts`         | TypeScript                        | 构建脚本与开发辅助（假主机、浏览器调试中继、图标生成）      |
+| 组件              | 目录                              | 说明                                                                |
+| ----------------- | --------------------------------- | ------------------------------------------------------------------- |
+| `apps/server`     | Bun + Hono + bun:sqlite           | API、认证、权限、凭据加密、审计，并托管 admin 页面                  |
+| `apps/admin`      | React + antd                      | 平台管理员使用：用户、团队、站内信、审计。由 server 托管在 `/admin` |
+| `apps/client`     | React + antd + xterm.js + Tauri 2 | 成员使用的桌面客户端，SSH 由 Rust 侧（`russh`）完成                 |
+| `packages/shared` | TypeScript                        | 类型、zod 校验、API 客户端、筛选函数（三端共用）                    |
+| `packages/ui`     | React                             | antd 主题、标签筛选条、标签选择器                                   |
+| `scripts`         | TypeScript                        | 构建脚本与开发辅助（假主机、浏览器调试中继、图标生成）              |
 
 ## 权限模型
 
@@ -62,6 +63,14 @@
 - 对终端有读写权限的人打开列表时，顶部会提示自己有几台终端需要处理；只读成员只看到标记，不出现提示。
 - 终端详情抽屉里有完整的轮换记录。
 - 平台管理员在后台的「凭据轮换」页可以看全平台待轮换的终端（带创建人，方便找人）和轮换记录，概览页有「待轮换凭据」计数。
+
+### 站内信
+
+平台管理员在后台的「站内信」页写一条通知，收件人三选一：指定用户、按团队（发给团队的全部成员）或全体用户；同一用户只会收到一份。发出去后不能修改或撤回，后台能看到每条通知的收件人数、已读数和每个人的阅读时间。
+
+- 成员在桌面客户端侧边栏的「消息」里看收件箱，未读数显示在菜单后面。点开一条未读消息就标为已读，也可以「全部已读」或单条删除；删除只影响自己的收件箱。
+- 客户端每 60 秒检查一次新消息，窗口回到前台时也会立刻刷新；没有实时推送。
+- server 侧要给某些人发通知，统一调用 `apps/server/src/services/messages.ts` 的 `createMessage()`，可以带一个客户端内的跳转路径。目前还没有接入自动触发，见 ROADMAP。
 
 ## 快速开始
 
@@ -224,17 +233,19 @@ cd apps/client/src-tauri && cargo test   # Rust SSH 核心（对着假主机做�
 
 前缀 `/api`。client 用 `Authorization: Bearer <token>`，admin 后台用 cookie。
 
-| 区域     | 接口                                                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 认证     | `POST auth/login`、`POST auth/logout`、`GET auth/me`、`POST auth/change-password`                                        |
-| 团队     | `GET teams`、`POST teams`、`GET teams/:id`、成员的增删查改（`/teams/:id/members`）                                       |
-| 权限矩阵 | `GET` / `PUT teams/:id/permissions`（仅团队管理员）                                                                      |
-| 终端     | `GET teams/:id/terminals`、`POST teams/:id/terminals`、`GET` / `PATCH` / `DELETE terminals/:id`                          |
-| 连接     | `POST terminals/:id/credential`（取连接信息，同时记一条连接记录）、`POST terminal-access/:id/end`                        |
-| 轮换记录 | `GET terminals/:id/rotations`（团队成员可读，新的在前，最多 50 条）                                                      |
-| 平台管理 | `/admin/stats`、`/admin/users*`、`/admin/teams*`、`/admin/audit-logs`、`/admin/terminal-access`                          |
-|          | `/admin/terminal-credentials`（设置了有效期的终端，`status=due\|expired\|expiring\|all`）、`/admin/credential-rotations` |
-| 其他     | `GET health`                                                                                                             |
+| 区域     | 接口                                                                                                                                                       |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 认证     | `POST auth/login`、`POST auth/logout`、`GET auth/me`、`POST auth/change-password`                                                                          |
+| 团队     | `GET teams`、`POST teams`、`GET teams/:id`、成员的增删查改（`/teams/:id/members`）                                                                         |
+| 权限矩阵 | `GET` / `PUT teams/:id/permissions`（仅团队管理员）                                                                                                        |
+| 终端     | `GET teams/:id/terminals`、`POST teams/:id/terminals`、`GET` / `PATCH` / `DELETE terminals/:id`                                                            |
+| 连接     | `POST terminals/:id/credential`（取连接信息，同时记一条连接记录）、`POST terminal-access/:id/end`                                                          |
+| 轮换记录 | `GET terminals/:id/rotations`（团队成员可读，新的在前，最多 50 条）                                                                                        |
+| 站内信   | `GET messages`（`filter=all\|unread`，我的收件箱）、`GET messages/unread-count`、`POST messages/:id/read`、`POST messages/read-all`、`DELETE messages/:id` |
+| 平台管理 | `/admin/stats`、`/admin/users*`、`/admin/teams*`、`/admin/audit-logs`、`/admin/terminal-access`                                                            |
+|          | `/admin/terminal-credentials`（设置了有效期的终端，`status=due\|expired\|expiring\|all`）、`/admin/credential-rotations`                                   |
+|          | `/admin/messages`（`GET` 已发列表、`POST` 发送）、`/admin/messages/:id/recipients`（收件人与阅读状态）                                                     |
+| 其他     | `GET health`                                                                                                                                               |
 
 所有终端相关的响应都不包含密码或私钥，只有 `POST terminals/:id/credential` 例外。轮换记录只有时间、操作人和认证方式，不含凭据内容。
 
@@ -248,6 +259,7 @@ cd apps/client/src-tauri && cargo test   # Rust SSH 核心（对着假主机做�
 - 界面只有中文，数据库只支持 SQLite（单实例）。
 - 主机指纹采用首次连接时信任（TOFU）：第一次连接会让用户确认指纹，之后指纹变化会拒绝连接。
 - 凭据到期只提醒，不阻止连接：到期后仍然可以取用连接信息、连接终端。
+- 站内信靠客户端轮询（每 60 秒），不是实时推送；已发送的消息不能撤回；server 自动通知的触发（凭据到期、权限变更等）还没有接入。
 
 后续计划见 [ROADMAP.md](ROADMAP.md)。
 

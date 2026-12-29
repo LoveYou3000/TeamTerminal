@@ -1,4 +1,5 @@
 import type {
+  AdminMessageSendInput,
   AdminResetPasswordInput,
   AdminTeamCreateInput,
   AdminUserCreateInput,
@@ -10,6 +11,8 @@ import type {
   TerminalInput,
 } from "./schemas";
 import type {
+  AdminMessage,
+  AdminMessageRecipient,
   AdminStats,
   AdminTeam,
   AdminTerminalCredential,
@@ -18,7 +21,10 @@ import type {
   CredentialRotation,
   CredentialRotationQuery,
   Health,
+  Message,
+  MessageQuery,
   Paged,
+  PageQuery,
   PermissionMatrix,
   Team,
   TeamMember,
@@ -137,6 +143,14 @@ export interface ApiClient {
   getPermissionMatrix(teamId: string): Promise<{ matrix: PermissionMatrix }>;
   setPermissionMatrix(teamId: string, body: GrantsInput): Promise<{ matrix: PermissionMatrix }>;
 
+  /** 我的收件箱，新的在前。 */
+  listMessages(query?: MessageQuery): Promise<Paged<Message>>;
+  getUnreadMessageCount(): Promise<{ unread: number }>;
+  markMessageRead(messageId: string): Promise<void>;
+  markAllMessagesRead(): Promise<void>;
+  /** 从自己的收件箱里删除；其他收件人不受影响。 */
+  deleteMessage(messageId: string): Promise<void>;
+
   adminStats(): Promise<AdminStats>;
   adminListUsers(): Promise<{ users: UserPublic[] }>;
   adminCreateUser(body: AdminUserCreateInput): Promise<{ user: UserPublic }>;
@@ -151,6 +165,13 @@ export interface ApiClient {
     query?: TerminalCredentialQuery,
   ): Promise<Paged<AdminTerminalCredential>>;
   adminListCredentialRotations(query?: CredentialRotationQuery): Promise<Paged<CredentialRotation>>;
+  adminSendMessage(body: AdminMessageSendInput): Promise<{ message: AdminMessage }>;
+  /** 所有管理员发出的站内信，新的在前。 */
+  adminListMessages(query?: PageQuery): Promise<Paged<AdminMessage>>;
+  adminListMessageRecipients(
+    messageId: string,
+    query?: PageQuery,
+  ): Promise<Paged<AdminMessageRecipient>>;
 }
 
 export function createApiClient(options: ApiClientOptions): ApiClient {
@@ -265,6 +286,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     setPermissionMatrix: (teamId: string, body: GrantsInput) =>
       put<{ matrix: PermissionMatrix }>(`/teams/${teamId}/permissions`, body),
 
+    listMessages: (query?: MessageQuery) => get<Paged<Message>>("/messages", query),
+    getUnreadMessageCount: () => get<{ unread: number }>("/messages/unread-count"),
+    markMessageRead: (messageId: string) => post<void>(`/messages/${messageId}/read`),
+    markAllMessagesRead: () => post<void>("/messages/read-all"),
+    deleteMessage: (messageId: string) => del<void>(`/messages/${messageId}`),
+
     adminStats: () => get<AdminStats>("/admin/stats"),
     adminListUsers: () => get<{ users: UserPublic[] }>("/admin/users"),
     adminCreateUser: (body: AdminUserCreateInput) =>
@@ -284,5 +311,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       get<Paged<AdminTerminalCredential>>("/admin/terminal-credentials", query),
     adminListCredentialRotations: (query?: CredentialRotationQuery) =>
       get<Paged<CredentialRotation>>("/admin/credential-rotations", query),
+    adminSendMessage: (body: AdminMessageSendInput) =>
+      post<{ message: AdminMessage }>("/admin/messages", body),
+    adminListMessages: (query?: PageQuery) => get<Paged<AdminMessage>>("/admin/messages", query),
+    adminListMessageRecipients: (messageId: string, query?: PageQuery) =>
+      get<Paged<AdminMessageRecipient>>(`/admin/messages/${messageId}/recipients`, query),
   };
 }

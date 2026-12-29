@@ -13,6 +13,7 @@ import { type AppEnv, captureClientIp, createRequireUser } from "./context";
 import { errorHandler, forbidden } from "./errors";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
+import { messageRoutes } from "./routes/messages";
 import { teamRoutes } from "./routes/teams";
 import { terminalRoutes } from "./routes/terminals";
 
@@ -70,6 +71,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   api.use("/*", requireUser);
   api.route("/teams", teamRoutes(deps));
   api.route("/", terminalRoutes(deps));
+  api.route("/messages", messageRoutes(deps));
   api.route("/admin", adminRoutes(deps, requirePlatformAdmin));
   app.route("/api", api);
 

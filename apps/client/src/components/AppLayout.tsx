@@ -1,6 +1,7 @@
 /** 全局布局：左侧边栏（品牌区 + 团队切换器 + 菜单 + 用户菜单）、终端标签栏与内容区。 */
 
 import {
+  BellOutlined,
   CodeOutlined,
   DownOutlined,
   KeyOutlined,
@@ -10,6 +11,8 @@ import {
 import { App, Dropdown, Layout, Menu, Typography } from "antd";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { forgetToken, getApi } from "../api/session";
+import { formatCountBadge } from "../lib/format";
+import { MessagesProvider, useMessages } from "../state/MessagesContext";
 import { useSession } from "../state/SessionContext";
 import { TerminalSessionsProvider, useTerminalSessions } from "../state/TerminalSessionsContext";
 import { AppLogo } from "./AppLogo";
@@ -27,15 +30,27 @@ function OpenTerminalCount() {
   return <span className="tt-sider-count">{sessions.length}</span>;
 }
 
+/** 侧边栏「消息」菜单后面的小徽标：未读站内信数，超过 99 显示 99+。 */
+function UnreadMessageCount() {
+  const { unread } = useMessages();
+  if (unread === null || unread === 0) {
+    return null;
+  }
+  return <span className="tt-sider-count tt-sider-count--unread">{formatCountBadge(unread)}</span>;
+}
+
 /**
  * 全局布局：左侧边栏（品牌区 + 团队切换器 + 菜单 + 用户菜单）、终端标签栏与内容区。
- * 外面套一层终端会话管理器，登出时要先把它手里的会话全部结束。
+ * 外面套一层终端会话管理器，登出时要先把它手里的会话全部结束；
+ * 再套一层站内信未读数，它跟着登录状态一起建立和销毁。
  */
 export function AppLayout() {
   return (
-    <TerminalSessionsProvider>
-      <AppShell />
-    </TerminalSessionsProvider>
+    <MessagesProvider>
+      <TerminalSessionsProvider>
+        <AppShell />
+      </TerminalSessionsProvider>
+    </MessagesProvider>
   );
 }
 
@@ -51,7 +66,9 @@ function AppShell() {
     ? "/teams"
     : location.pathname.startsWith("/me")
       ? "/me"
-      : "/";
+      : location.pathname.startsWith("/messages")
+        ? "/messages"
+        : "/";
 
   async function handleLogout(): Promise<void> {
     // 先结束所有终端会话并上报访问结束：登出后令牌失效，这些记录就报不上了。
@@ -172,6 +189,16 @@ function AppShell() {
                 ),
               },
               { key: "/teams", icon: <TeamOutlined />, label: "我的团队" },
+              {
+                key: "/messages",
+                icon: <BellOutlined />,
+                label: (
+                  <span className="tt-menu-label">
+                    消息
+                    <UnreadMessageCount />
+                  </span>
+                ),
+              },
             ]}
             mode="inline"
             onClick={({ key }) => void navigate(key)}

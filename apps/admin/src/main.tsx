@@ -7,6 +7,7 @@ import { ProtectedLayout } from "./components/ProtectedLayout";
 import { AuditPage } from "./pages/AuditPage";
 import { CredentialPage } from "./pages/CredentialPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MessagesPage } from "./pages/MessagesPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { TeamsPage } from "./pages/TeamsPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -21,6 +22,7 @@ const router = createHashRouter([
       { index: true, element: <OverviewPage /> },
       { path: "users", element: <UsersPage /> },
       { path: "teams", element: <TeamsPage /> },
+      { path: "messages", element: <MessagesPage /> },
       { path: "credentials", element: <CredentialPage /> },
       { path: "audit", element: <AuditPage /> },
     ],

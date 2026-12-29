@@ -135,6 +135,23 @@ export const terminalCredentialQuerySchema = paginationSchema.extend({
   keyword: z.string().trim().max(64).optional(),
 });
 
+/** 平台管理员发站内信。三类收件人可以任意组合，但至少要有一类。 */
+export const adminMessageSendSchema = z
+  .object({
+    title: z.string().trim().min(1, "请输入标题").max(100, "标题最多 100 个字符"),
+    body: z.string().trim().min(1, "请输入内容").max(2000, "内容最多 2000 个字符"),
+    allUsers: z.boolean().default(false),
+    teamIds: z.array(z.string().min(1)).max(200, "一次最多选择 200 个团队").default([]),
+    userIds: z.array(z.string().min(1)).max(500, "一次最多选择 500 个用户").default([]),
+  })
+  .refine((value) => value.allUsers || value.teamIds.length > 0 || value.userIds.length > 0, {
+    message: "请选择至少一个收件人",
+  });
+
+export const messageQuerySchema = paginationSchema.extend({
+  filter: z.enum(["all", "unread"]).default("all"),
+});
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type TeamCreateInput = z.infer<typeof teamCreateSchema>;
@@ -149,6 +166,8 @@ export type AdminTeamCreateInput = z.infer<typeof adminTeamCreateSchema>;
 export type AuditLogQueryInput = z.infer<typeof auditLogQuerySchema>;
 export type TerminalAccessQueryInput = z.infer<typeof terminalAccessQuerySchema>;
 export type TerminalCredentialQueryInput = z.infer<typeof terminalCredentialQuerySchema>;
+export type AdminMessageSendInput = z.infer<typeof adminMessageSendSchema>;
+export type MessageQueryInput = z.infer<typeof messageQuerySchema>;
 
 /** 把 zod 的错误整理成可读的文案列表。 */
 export function collectZodIssues(error: z.ZodError): string[] {

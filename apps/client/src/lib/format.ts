@@ -2,6 +2,11 @@
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
+/** 侧边栏徽标用的数字：超过 99 显示 99+。 */
+export function formatCountBadge(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
+
 /** 把 ISO 时间格式化为本地可读时间。 */
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);

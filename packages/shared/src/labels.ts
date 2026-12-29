@@ -21,6 +21,12 @@ export const CREDENTIAL_FILTER_LABELS = {
   expired: "已过期",
 } as const;
 
+/** 站内信类型文案（client 收件箱和 admin 已发列表共用）。 */
+export const MESSAGE_KIND_LABELS = {
+  admin: "管理员通知",
+  system: "系统通知",
+} as const;
+
 /** 审计动作名（server 写入，admin 界面用于筛选和显示）。 */
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "user.login": "登录",
@@ -42,6 +48,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "admin.user_reset_password": "重置密码",
   "admin.team_create": "新建团队",
   "admin.team_delete": "删除团队",
+  "admin.message_send": "发送站内信",
 };
 
 export function formatDuration(ms: number): string {
