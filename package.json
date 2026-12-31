@@ -9,6 +9,8 @@
   "scripts": {
     "build": "bun build apps/admin/index.html --production --outdir dist/server/admin && bun build apps/server/src/index.ts --target=bun --production --outdir dist/server",
     "build:binaries": "bun scripts/build-server-binaries.ts",
+    "build:cli": "bun scripts/build-cli.ts",
+    "cli:dev": "bun --filter @tt/cli dev",
     "client:build": "bun --filter @tt/client tauri build",
     "client:dev": "bun --filter @tt/client dev",
     "db:generate": "bun --cwd apps/server drizzle-kit generate",

@@ -28,6 +28,14 @@
         "react-router": "^7.18.8",
       },
     },
+    "apps/cli": {
+      "name": "@tt/cli",
+      "version": "0.1.3",
+      "dependencies": {
+        "@tt/shared": "workspace:*",
+        "ssh2": "^1.17.0",
+      },
+    },
     "apps/client": {
       "name": "@tt/client",
       "version": "0.1.3",
@@ -224,6 +232,8 @@
     "@tauri-apps/cli-win32-x64-msvc": ["@tauri-apps/cli-win32-x64-msvc@2.13.1", "https://registry.npmmirror.com/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.13.1.tgz", { "os": "win32", "cpu": "x64" }, "sha512-FR5e6ti5NKQxoq8fZ3CIYHg+vXIToeLqoZrWmxFvL4RexfKSzdXvm/1ZBtjSYL6EEZoXqYGn/iLzxUT6CrHJFQ=="],
 
     "@tt/admin": ["@tt/admin@workspace:apps/admin"],
+
+    "@tt/cli": ["@tt/cli@workspace:apps/cli"],
 
     "@tt/client": ["@tt/client@workspace:apps/client"],
 
