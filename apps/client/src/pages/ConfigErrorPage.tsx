@@ -1,4 +1,4 @@
-/** 配置错误页：app.config.json 缺失或无效时显示（正常打包不会出现）。 */
+/** 配置错误页：.env.* 缺失 TT_SERVER_URL 或地址无效时显示（正常打包不会出现）。 */
 
 import { Alert } from "antd";
 import { AppLogo } from "../components/AppLogo";
