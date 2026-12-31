@@ -18,6 +18,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 COPY apps/admin/package.json apps/admin/
 COPY apps/client/package.json apps/client/
+COPY apps/cli/package.json apps/cli/
 COPY apps/server/package.json apps/server/
 COPY packages/shared/package.json packages/shared/
 COPY packages/ui/package.json packages/ui/

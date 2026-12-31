@@ -76,6 +76,40 @@ jobs:
           path: dist/teamterminal-server-*
           if-no-files-found: error
 
+  cli:
+    name: 构建 CLI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: 安装依赖
+        run: bun install --frozen-lockfile
+
+      - name: 单文件可执行（Linux x64 / arm64）
+        run: bun run build:cli bun-linux-x64 bun-linux-arm64
+
+      - name: 冒烟测试：版本、帮助、未登录时的退出码
+        run: |
+          version="$(bun -p "require('./apps/cli/package.json').version")"
+          test "$(./dist/team-terminal-linux-x64 --version)" = "team-terminal $version"
+          ./dist/team-terminal-linux-x64 --help | grep -q "connect <名称|ID>"
+          # 未登录时 list 以 1 退出
+          if ./dist/team-terminal-linux-x64 list < /dev/null; then
+            echo "未登录时 list 不应该成功" >&2
+            exit 1
+          fi
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: team-terminal-cli
+          path: dist/team-terminal-*
+          if-no-files-found: error
+
   rust:
     name: Rust SSH 核心测试
     runs-on: ubuntu-latest

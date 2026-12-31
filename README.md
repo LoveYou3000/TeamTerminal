@@ -1,12 +1,13 @@
 # TeamTerminal
 
-团队用的远程 Linux 终端管理器。把 SSH 连接信息（地址、账号、密码或私钥、标签）集中保存在服务器上，按团队和成员分配权限，成员用桌面客户端一键连接。
+团队用的远程 Linux 终端管理器。把 SSH 连接信息（地址、账号、密码或私钥、标签）集中保存在服务器上，按团队和成员分配权限，成员用桌面客户端或 `team-terminal` 命令行一键连接。
 
 - **集中保存，按需取用**：连接信息保存在 server，密码和私钥以 AES-256-GCM 加密落库。
 - **团队与权限**：每个人都能建团队，团队管理员用权限矩阵给成员分配「只读 / 读写」。
 - **标签与筛选**：终端可以打多个标签，支持多选筛选（满足任一 / 满足全部）和关键字搜索。
 - **直接连接**：client 从 server 取到连接信息后直接 SSH 连接目标主机，server 不做中继。
 - **多终端标签**：同时打开多台终端，在标签栏之间切换；切到别的标签或回到列表页，连接都不会断。
+- **命令行客户端**：`team-terminal` 用法接近 redis-cli——不带参数进入交互模式，带参数执行一条命令；`login`、`list`、`connect` 几个命令就够用。
 - **审计**：登录、权限变更、取用连接信息都有记录；每条终端都保留连接记录（谁、何时、多久）。
 - **凭据轮换提醒**：给终端的密码或私钥设置有效期，每次更换后自动重新计时；到期前 30 天在列表里标记，后台能看待轮换的终端和轮换历史。
 - **站内信**：平台管理员在后台给指定用户、指定团队或全体用户发通知，server 也能把系统通知发给指定的人；桌面客户端侧边栏有未读徽标，点开即读。
@@ -32,6 +33,7 @@
 | `apps/server`     | Bun + Hono + bun:sqlite           | API、认证、权限、凭据加密、审计，并托管 admin 页面                  |
 | `apps/admin`      | React + antd                      | 平台管理员使用：用户、团队、站内信、审计。由 server 托管在 `/admin` |
 | `apps/client`     | React + antd + xterm.js + Tauri 2 | 成员使用的桌面客户端，SSH 由 Rust 侧（`russh`）完成                 |
+| `apps/cli`        | Bun + ssh2                        | 成员使用的命令行客户端 `team-terminal`，打成单文件可执行程序        |
 | `packages/shared` | TypeScript                        | 类型、zod 校验、API 客户端、筛选函数（三端共用）                    |
 | `packages/ui`     | React                             | antd 主题、标签筛选条、标签选择器                                   |
 | `scripts`         | TypeScript                        | 构建脚本与开发辅助（假主机、浏览器调试中继、图标生成）              |
@@ -98,15 +100,17 @@ TT_SECRET_KEY=$(openssl rand -hex 32) TT_ADMIN_PASSWORD=change-me bun run start
 
 ### 桌面客户端
 
-服务器地址写在 `apps/client/app.config.json`，构建时打进安装包，应用里没有修改入口：
+服务器地址写在 `apps/client/.env.development` 和 `apps/client/.env.production`，按运行方式二选一，构建时打进安装包，应用里没有修改入口：
 
-```json
-{
-  "serverUrl": "http://localhost:3000"
-}
+```dotenv
+# apps/client/.env.development —— 本地开发（bun run client:dev、tauri dev）
+TT_SERVER_URL=http://localhost:3000
+
+# apps/client/.env.production —— 打包（tauri build、GitHub Actions）
+TT_SERVER_URL=https://terminal.zhngzh.us.ci
 ```
 
-仓库里的默认值指向本机的开发服务器。对外发布前把它改成正式地址，然后构建：
+两个文件都进仓库：GitHub Actions 打包时读的就是仓库里的 `.env.production`，改正式地址就改它。然后构建：
 
 ```bash
 cd apps/client
@@ -114,7 +118,7 @@ bunx tauri dev                   # 开发模式，启动桌面窗口
 bunx tauri build                 # 构建，产物在 src-tauri/target/release/bundle/
 ```
 
-打包前会检查这个地址：不是合法的 http(s) 地址，或者仍然指向本机，构建会直接失败并说明原因。确实要打一个指向本机的包时，加上 `TT_ALLOW_LOOPBACK_SERVER=1`。
+打包前会检查 `.env.production`：不是合法的 http(s) 地址，或者仍然指向本机，构建会直接失败并说明原因；出现 `TT_SERVER_URL` 以外的配置项也会失败，因为这个文件会原样打进安装包，不能放密钥。确实要打一个指向本机的包时，加上 `TT_ALLOW_LOOPBACK_SERVER=1`。
 
 客户端首次打开就是登录页。全平台的安装包由 GitHub Actions 构建，见 [构建与发布](#构建与发布)。
 
@@ -132,6 +136,23 @@ bunx tauri build                 # 构建，产物在 src-tauri/target/release/b
 | 跳到第 n 个标签     | `Cmd(Ctrl)+1` … `8`；`Cmd(Ctrl)+9` 跳到最后一个                             |
 | 关闭当前标签        | `Cmd(Ctrl)+Shift+W`                                                         |
 
+### CLI 客户端
+
+`team-terminal` 是命令行版本的客户端，用法接近 redis-cli：不带参数进入交互模式，带参数执行一条命令后退出。服务器地址和桌面端一样在打包时固定（`apps/cli/.env.*`），命令行上没有指定地址的参数。
+
+```bash
+team-terminal                      # 交互模式：team-terminal> 提示符下逐条输入命令
+team-terminal login                # 登录，密码会提示输入，不回显
+team-terminal list                 # 所有团队里可访问的终端（带 ID 列），ls 是别名
+team-terminal list nginx --json    # 关键字筛选（名称、地址、用户名、标签、团队名），--json 给脚本用
+team-terminal connect web-1        # 连接：ID（完整或开头几位）、「团队/名称」、名称，或名称的一部分（唯一时）
+team-terminal logout
+```
+
+交互模式里另有 `help`、`clear`、`exit`（`quit`）；Tab 补全命令和终端名，↑↓ 翻历史，Ctrl+L 清屏，Ctrl+C / Ctrl+D 退出。连接后在新行开头输入 `~.` 断开连接（与 ssh 相同，`~?` 查看帮助）。连接记录和桌面端一样会上报到 server（客户端描述为 `TeamTerminal CLI <版本> (<系统>)`）。
+
+登录态、已信任的主机指纹和命令历史保存在本机配置目录（macOS `~/Library/Application Support/team-terminal/`，Linux `$XDG_CONFIG_HOME/team-terminal/`，Windows `%APPDATA%\team-terminal\`，可用 `TT_CONFIG_DIR` 改），令牌和指纹文件权限 0600。主机指纹的首次信任确认（TOFU）与桌面端规则一致，但两边各自记录。开发时用 `bun run cli:dev` 从源码运行；构建方式见 [CLI](#cli)。
+
 ### 不装桌面端，在浏览器里调试客户端界面
 
 浏览器不能直接建立 TCP 连接，仓库里带了一个只监听回环地址的开发用中继：
@@ -143,7 +164,7 @@ bun run client:dev               # client 界面，http://localhost:1420
 bun run dev:sshd                 # 可选：本机假主机 127.0.0.1:2222，任意用户名 + 任意非空密码
 ```
 
-开发时不用配置服务器地址，`app.config.json` 的默认值已经指向 `http://localhost:3000`。新建一条指向 `127.0.0.1:2222` 的终端，就能对着假主机走通完整的连接流程。
+开发时不用配置服务器地址，`apps/client/.env.development` 已经指向 `http://localhost:3000`。新建一条指向 `127.0.0.1:2222` 的终端，就能对着假主机走通完整的连接流程。
 
 ## 配置项
 
@@ -209,7 +230,16 @@ docker run -d --name teamterminal \
 
 `bun run client:build` 在当前平台上构建安装包。Linux 上需要 Tauri 的系统依赖（`libwebkit2gtk-4.1-dev`、`libappindicator3-dev`、`librsvg2-dev`、`patchelf`），macOS 需要 Xcode 命令行工具，Windows 需要 WebView2。
 
-`.github/workflows/client-release.yml` 提供了六个目标的构建矩阵（Linux x64 / arm64、macOS x64 / arm64、Windows x64 / arm64）。推送 `client-v*` 形式的 tag，或在 Actions 页面手动触发，产物会作为 workflow artifact 上传；推送 tag 时，六个平台全部构建成功后还会自动创建同名 Release，附上各平台的安装包，变更说明取自上一个 `client-v*` tag 之后的提交。CI 用的是仓库里 `app.config.json` 的地址，触发前先确认它已经改成正式地址，否则构建会失败。客户端全部构建成功后，同一个流程还会把 server 打成 Docker 镜像并推送，见 [Docker 镜像](#docker-镜像)。
+`.github/workflows/client-release.yml` 提供了六个目标的构建矩阵（Linux x64 / arm64、macOS x64 / arm64、Windows x64 / arm64）。推送 `client-v*` 形式的 tag，或在 Actions 页面手动触发，产物会作为 workflow artifact 上传；推送 tag 时，六个平台全部构建成功后还会自动创建同名 Release，附上各平台的安装包和 CLI 可执行文件，变更说明取自上一个 `client-v*` tag 之后的提交。CI 打包读的是仓库里的 `apps/client/.env.production`，触发前先确认里面是正式地址，否则构建会失败。客户端全部构建成功后，同一个流程还会把 server 打成 Docker 镜像并推送，见 [Docker 镜像](#docker-镜像)。
+
+### CLI
+
+```bash
+bun run build:cli                                 # 单文件可执行：dist/team-terminal-<os>-<arch>
+bun run build:cli bun-linux-x64 bun-windows-x64   # 只打指定目标
+```
+
+内嵌 Bun 运行时和 `ssh2`，把 `dist/team-terminal-<os>-<arch>` 改名为 `team-terminal` 放进 PATH 即可使用。默认打 `bun-darwin-arm64`、`bun-darwin-x64`、`bun-linux-x64`、`bun-linux-arm64` 四个目标，也可以传其他 Bun 支持的目标（如 `bun-windows-x64`，尚未验证）。打包读的是仓库里的 `apps/cli/.env.production`，检查项与桌面端相同（见 `scripts/server-url.ts`）。推送 `client-v*` tag 时，发布流程会把 Linux / macOS / Windows 五个目标的 CLI 二进制和安装包一起附到 Release。
 
 ## 部署建议
 
@@ -223,7 +253,8 @@ docker run -d --name teamterminal \
 bun run typecheck               # TypeScript 检查（所有包 + scripts）
 bun run lint                    # Biome 检查
 bun run format                  # Biome 自动修复
-bun test                        # server 接口测试 + 共享函数单测
+bun test                        # server 接口测试 + 共享函数单测 + CLI 单测
+bun run cli:dev                 # 从源码运行 CLI，读 apps/cli/.env.development（默认指向本机 3000）
 cd apps/client/src-tauri && cargo test   # Rust SSH 核心（对着假主机做集成测试）
 ```
 
@@ -255,7 +286,8 @@ cd apps/client/src-tauri && cargo test   # Rust SSH 核心（对着假主机做�
 - server 只知道「谁在何时取用了哪条终端的连接信息」和客户端上报的连接起止时间，看不到会话内容。
 - 刷新、关闭窗口和退出登录时客户端会上报连接结束（尽力而为）；客户端崩溃或被强杀时来不及上报。同一客户端下次连接同一终端时，旧的未结束记录会被自动结束；在那之前它一直显示为「未结束」。
 - 没有自注册，账号只能由平台管理员创建。
-- 客户端的服务器地址在打包时固定，换地址需要改 `apps/client/app.config.json` 后重新打包并分发。
+- 客户端的服务器地址都在打包时固定，换地址需要改各自的 `.env.production`（`apps/client/.env.production`、`apps/cli/.env.production`）后重新打包并分发。
+- CLI 的已信任主机指纹与桌面端分开记录；`team-terminal connect` 需要在终端里交互运行（不支持管道输入）。
 - 界面只有中文，数据库只支持 SQLite（单实例）。
 - 主机指纹采用首次连接时信任（TOFU）：第一次连接会让用户确认指纹，之后指纹变化会拒绝连接。
 - 凭据到期只提醒，不阻止连接：到期后仍然可以取用连接信息、连接终端。

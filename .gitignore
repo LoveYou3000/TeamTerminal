@@ -13,6 +13,11 @@ apps/client/src-tauri/gen/
 # 本地环境
 .env
 .env.*
+# 客户端（桌面端、CLI）的服务器地址按环境写在各自的 .env.*；GitHub Actions 打包要读仓库里的 .env.production，所以这几个文件要进仓库
+!apps/client/.env.development
+!apps/client/.env.production
+!apps/cli/.env.development
+!apps/cli/.env.production
 !.env.example
 *.log
 .DS_Store
