@@ -1,7 +1,7 @@
 /**
  * 登录令牌的本地存储：Tauri 环境走 Rust 命令，浏览器调试时回退到 localStorage。
  *
- * 服务器地址不在这里：它写在 apps/client/app.config.json，构建时就固定了。
+ * 服务器地址不在这里：它写在 apps/client/.env.*，构建时就固定了。
  */
 
 import { invoke } from "@tauri-apps/api/core";
