@@ -96,7 +96,7 @@ TT_SECRET_KEY=$(openssl rand -hex 32) TT_ADMIN_PASSWORD=change-me bun run start
 
 首次启动时如果没有任何用户，会创建初始平台管理员 `admin`。密码取自 `TT_ADMIN_PASSWORD`；没有设置时随机生成并**只打印一次**，请留意启动日志。
 
-也可以用 Docker 镜像运行，见 [Docker 镜像](#docker-镜像)。
+也可以用发布出来的 Docker 镜像部署，见 [用发布出来的镜像部署和更新](#用发布出来的镜像部署和更新)。
 
 ### 桌面客户端
 
@@ -226,6 +226,30 @@ docker run -d --name teamterminal \
 
 推送 `client-v*` tag 时，发布流程会把镜像推到 GitHub Packages：`ghcr.io/<用户名>/<仓库名>/server`（全小写，例如 `ghcr.io/loveyou3000/teamterminal/server:0.1.2`），tag 为对应的版本号和 `latest`，包含 linux/amd64 和 linux/arm64 两个平台。仓库是公开的，发布出去的镜像也是公开的，可以直接 `docker pull`；如果以后把仓库或这个镜像改成私有，拉取前需要先 `docker login ghcr.io`。
 
+#### 用发布出来的镜像部署和更新
+
+`bun run deploy` 用发布流程推到 ghcr.io 的镜像，在部署机上起一个常驻的 server 容器：名为 `teamterminal`，数据放在命名卷 `teamterminal-data`，随 Docker 自动重启。每次发版之后跑一次，就会拉取新镜像并重建容器，数据不受影响：
+
+```bash
+bun run deploy            # 部署当前仓库版本号对应的镜像；发版后 main 上的版本号就是刚发布的版本
+bun run deploy --latest   # 部署 latest
+bun run deploy 0.1.3      # 回退到指定版本
+```
+
+流程是：拉镜像 → 停掉并删除旧容器 → 用新镜像启动 → 等 `/api/health` 就绪并核对版本号。新容器没能就绪时会打印它的日志，把旧镜像的容器启动回来，并以非 0 退出。首次部署时可以用 `--port`、`--env-file <文件>` 和 `--tz <时区>` 指定端口、`TT_*` 配置项和容器时区（默认用部署机的时区），这些会记在容器上，之后的部署沿用；只改这些参数而镜像没变时，也会用同一个镜像重建容器。镜像名从 `git remote` 推出来，也可以用环境变量 `TT_SERVER_IMAGE` 指定。
+
+如果之前是用 `bun run dev` 直接跑的，想带着原有数据迁到容器里：先停掉 dev server，把数据目录复制进命名卷，再执行 `bun run deploy`。原来的 `data/` 目录不会被改动，可以留作备份。
+
+```bash
+docker volume create teamterminal-data
+docker run --rm --user root --entrypoint sh \
+  -v teamterminal-data:/data -v "$PWD/data:/src:ro" \
+  ghcr.io/<用户名>/<仓库名>/server:<版本> \
+  -c 'cp /src/secret.key /src/teamterminal.sqlite* /data/ && chown -R 10001:10001 /data && chmod 700 /data && chmod 600 /data/*'
+```
+
+容器里访问不到宿主机的 `127.0.0.1`：登记成回环地址的终端（比如本机的测试 sshd）要把地址改成 `host.docker.internal`。
+
 ### 桌面客户端
 
 `bun run client:build` 在当前平台上构建安装包。Linux 上需要 Tauri 的系统依赖（`libwebkit2gtk-4.1-dev`、`libappindicator3-dev`、`librsvg2-dev`、`patchelf`），macOS 需要 Xcode 命令行工具，Windows 需要 WebView2。
@@ -243,6 +267,7 @@ bun run build:cli bun-linux-x64 bun-windows-x64   # 只打指定目标
 
 ## 部署建议
 
+- **生产环境不要用 `bun run dev`**。它是跑在终端里的前台进程，还带热更新，关掉终端或改动工作区文件都会影响线上。生产用 `bun run deploy`（发布镜像）或 `bun run start`。
 - **务必使用 HTTPS**。客户端登录令牌和取用的终端凭据都经过网络传输。可以用 `TT_TLS_*` 让 server 直接提供 HTTPS，也可以放在 nginx / caddy 等反向代理后面（此时设置 `TT_TRUST_PROXY=1` 和 `TT_COOKIE_SECURE=1`）。
 - **保护数据目录**。数据库里有加密后的凭据，`secret.key`（如果使用）是解密它们的钥匙。两者的备份要分开保存。
 - **网络要求**：客户端要能访问 server，也要能直接访问目标主机的 SSH 端口。
