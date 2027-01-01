@@ -11,6 +11,7 @@ import { ensureDataDir, loadConfig } from "./config";
 import { openDatabase } from "./db/client";
 import { applyMigrations } from "./db/migrate";
 import { createApp } from "./http/app";
+import { log } from "./log";
 import { createAuditRecorder } from "./services/audit";
 import { bootstrapAdmin } from "./services/bootstrap";
 import { createCipher } from "./services/crypto";
@@ -29,10 +30,6 @@ export interface StartOptions {
 }
 
 const ADMIN_PREFIX = "/admin/";
-
-function log(message: string): void {
-  console.log(`[${new Date().toISOString()}] ${message}`);
-}
 
 function clientIp(
   request: Request,
