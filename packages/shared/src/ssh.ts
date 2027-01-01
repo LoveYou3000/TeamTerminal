@@ -55,6 +55,16 @@ export const TAURI_COMMANDS = {
   loadToken: "load_token",
   saveToken: "save_token",
   clearToken: "clear_token",
+  sftpOpen: "ssh_sftp_open",
+  sftpList: "ssh_sftp_list",
+  sftpMkdir: "ssh_sftp_mkdir",
+  sftpRename: "ssh_sftp_rename",
+  sftpRemove: "ssh_sftp_remove",
+  sftpExists: "ssh_sftp_exists",
+  sftpDownload: "ssh_sftp_download",
+  sftpUpload: "ssh_sftp_upload",
+  sftpCancel: "ssh_sftp_cancel",
+  sftpClose: "ssh_sftp_close",
 } as const;
 
 export function isTauriRuntime(): boolean {

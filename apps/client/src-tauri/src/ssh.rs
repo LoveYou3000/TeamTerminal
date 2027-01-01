@@ -2,6 +2,9 @@
 //!
 //! 该模块不依赖 Tauri：输出与事件通过 [`SshSink`] 回调交付，
 //! Tauri 命令层（`commands.rs`）只是薄封装，便于单元与集成测试。
+//!
+//! 已连接的会话还能在同一条连接上再开通道（[`SshCore::open_channel`]），
+//! SFTP 子系统（`sftp.rs`）靠它复用终端的连接，不必二次握手。
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -16,7 +19,7 @@ use russh::keys::{
 };
 use russh::{ChannelMsg, Disconnect, Error as RusshError};
 use serde::{Deserialize, Serialize};
-use tokio::sync::{mpsc, oneshot, Mutex};
+use tokio::sync::{mpsc, oneshot, watch, Mutex};
 
 use crate::storage::{self, KnownHostEntry};
 
@@ -28,6 +31,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// 等待用户对主机指纹做出决定的最长时间。
 const TRUST_TIMEOUT: Duration = Duration::from_secs(240);
+/// 在已连接的会话上再开一个通道的超时。
+const CHANNEL_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// 保活间隔；连续无响应次数超过 keepalive_max 后断开。
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 
@@ -227,9 +232,11 @@ fn record_trusted_host(
 // 会话管理
 // ---------------------------------------------------------------------------
 
-/// `ssh_trust` / `ssh_disconnect` 传给会话任务的指令。
+/// `ssh_trust` / `ssh_disconnect` 等传给会话任务的指令。
 enum ControlCommand {
     Disconnect(String),
+    /// 在这条连接上再开一个通道，结果通过 oneshot 交回（SFTP 用）。
+    OpenChannel(oneshot::Sender<Result<russh::Channel<Msg>, String>>),
 }
 
 /// 一个会话在会话表中的条目。
@@ -240,6 +247,8 @@ pub struct SessionEntry {
     trust: Mutex<Option<oneshot::Sender<bool>>>,
     /// 向会话任务发控制指令。
     control: mpsc::UnboundedSender<ControlCommand>,
+    /// 会话结束时置为 true；依赖这条连接的东西（如 SFTP）靠它收尾。
+    closed: watch::Sender<bool>,
 }
 
 /// SSH 核心：管理所有活跃会话。
@@ -282,10 +291,12 @@ impl SshCore {
         let events = EventSender::new(params.session_id.clone(), sink);
         let (trust_tx, trust_rx) = oneshot::channel();
         let (control_tx, control_rx) = mpsc::unbounded_channel();
+        let (closed_tx, _) = watch::channel(false);
         let entry = Arc::new(SessionEntry {
             writer: Mutex::new(None),
             trust: Mutex::new(Some(trust_tx)),
             control: control_tx,
+            closed: closed_tx,
         });
         self.sessions
             .lock()
@@ -351,6 +362,33 @@ impl SshCore {
             .control
             .send(ControlCommand::Disconnect("已主动断开连接".to_string()))
             .map_err(|_| format!("会话 {session_id} 已结束"))
+    }
+
+    /// 在已连接的会话上再开一个通道（SFTP 子系统用）。
+    ///
+    /// 通道随会话一起结束；调用方只拿到通道，不接触这条连接的句柄和凭据。
+    pub async fn open_channel(&self, session_id: &str) -> Result<russh::Channel<Msg>, String> {
+        let entry = self.entry(session_id).await?;
+        if entry.writer.lock().await.is_none() {
+            return Err(format!("会话 {session_id} 尚未就绪"));
+        }
+        let (reply, result) = oneshot::channel();
+        entry
+            .control
+            .send(ControlCommand::OpenChannel(reply))
+            .map_err(|_| format!("会话 {session_id} 已结束"))?;
+        result
+            .await
+            .map_err(|_| format!("会话 {session_id} 已结束"))?
+    }
+
+    /// 订阅会话结束的信号（[`SessionEntry::closed`]）；会话不存在时为 `None`。
+    pub async fn session_closed(&self, session_id: &str) -> Option<watch::Receiver<bool>> {
+        self.sessions
+            .lock()
+            .await
+            .get(session_id)
+            .map(|entry| entry.closed.subscribe())
     }
 }
 
@@ -440,6 +478,18 @@ async fn session_task(ctx: SessionContext) {
                     let _ = handle.disconnect(Disconnect::ByApplication, "", "").await;
                     break reason;
                 }
+                // SFTP 来要通道：开完交回去，继续转发。等待确认的这一个来回里
+                // 终端输出会晚一点送到（通道那边有缓冲，不会丢）。
+                Some(ControlCommand::OpenChannel(reply)) => {
+                    let result =
+                        tokio::time::timeout(CHANNEL_OPEN_TIMEOUT, handle.channel_open_session())
+                            .await
+                            .map_err(|_| "打开通道超时".to_string())
+                            .and_then(|opened| {
+                                opened.map_err(|e| format!("打开通道失败：{e}"))
+                            });
+                    let _ = reply.send(result);
+                }
                 // 所有入口都被丢弃：会话表已清空，直接结束。
                 None => {
                     break "会话已终止".to_string();
@@ -469,14 +519,16 @@ async fn session_task(ctx: SessionContext) {
     finish(&sessions, &params.session_id, &events, &end_message).await;
 }
 
-/// 统一收尾：从会话表移除条目并保证发出一次 `closed`。
+/// 统一收尾：从会话表移除条目、通知依赖这条连接的东西，并保证发出一次 `closed`。
 async fn finish(
     sessions: &Arc<Mutex<HashMap<String, Arc<SessionEntry>>>>,
     session_id: &str,
     events: &EventSender,
     message: &str,
 ) {
-    sessions.lock().await.remove(session_id);
+    if let Some(entry) = sessions.lock().await.remove(session_id) {
+        entry.closed.send_replace(true);
+    }
     events.closed_once(message);
 }
 

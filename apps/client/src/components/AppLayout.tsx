@@ -14,6 +14,7 @@ import { forgetToken, getApi } from "../api/session";
 import { formatCountBadge } from "../lib/format";
 import { MessagesProvider, useMessages } from "../state/MessagesContext";
 import { useSession } from "../state/SessionContext";
+import { SftpProvider } from "../state/SftpContext";
 import { TerminalSessionsProvider, useTerminalSessions } from "../state/TerminalSessionsContext";
 import { AppLogo } from "./AppLogo";
 import { NameAvatar } from "./NameAvatar";
@@ -42,13 +43,16 @@ function UnreadMessageCount() {
 /**
  * 全局布局：左侧边栏（品牌区 + 团队切换器 + 菜单 + 用户菜单）、终端标签栏与内容区。
  * 外面套一层终端会话管理器，登出时要先把它手里的会话全部结束；
+ * 它里面套一层 SFTP 会话管理器，跟着终端会话挂上 / 摘掉；
  * 再套一层站内信未读数，它跟着登录状态一起建立和销毁。
  */
 export function AppLayout() {
   return (
     <MessagesProvider>
       <TerminalSessionsProvider>
-        <AppShell />
+        <SftpProvider>
+          <AppShell />
+        </SftpProvider>
       </TerminalSessionsProvider>
     </MessagesProvider>
   );

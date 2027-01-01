@@ -12,6 +12,7 @@
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tt/shared": "workspace:*",
     "@tt/ui": "workspace:*",
     "@xterm/addon-fit": "^0.10.0",

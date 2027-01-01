@@ -1,4 +1,4 @@
-/* 全局样式：设计变量、基础样式、侧边栏、页头与卡片、登录页、终端页、终端标签栏。 */
+/* 全局样式：设计变量、基础样式、侧边栏、页头与卡片、登录页、终端页、文件面板、终端标签栏。 */
 
 /* ========== 设计变量（与 theme.ts 的 antd token 保持一致） ========== */
 
@@ -727,7 +727,318 @@ body {
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+}
+
+/* 终端区 + 右侧文件面板并排 */
+.tt-term-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ========== 文件面板（SFTP） ========== */
+
+.tt-sftp {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 420px;
+  min-width: 320px;
+  background: var(--tt-surface);
+  border-left: 1px solid var(--tt-border);
+}
+
+.tt-sftp-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 8px 14px;
+  color: var(--tt-text-secondary);
+  border-bottom: 1px solid var(--tt-border-light);
+}
+
+.tt-sftp-title {
+  color: var(--tt-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 路径栏：左边三个小按钮，右边面包屑（放不下时横向滚动） */
+.tt-sftp-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--tt-border-light);
+}
+
+.tt-sftp-crumbs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.tt-sftp-crumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.tt-sftp-crumb {
+  padding: 2px 4px;
+  color: var(--tt-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tt-sftp-crumb:hover {
+  color: var(--tt-primary);
+}
+
+.tt-sftp-crumb:focus-visible {
+  outline: 2px solid var(--tt-primary);
+}
+
+.tt-sftp-crumb--current {
+  color: var(--tt-text);
+  font-weight: 500;
+}
+
+.tt-sftp-crumb-sep {
+  color: var(--tt-text-tertiary);
+  font-size: 12px;
+}
+
+.tt-sftp-actions-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--tt-border-light);
+}
+
+/* 列表区：唯一的滚动容器，表头跟着它吸顶 */
+.tt-sftp-list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.tt-sftp-note {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 16px;
+}
+
+.tt-sftp-note > .ant-spin {
+  align-self: center;
+  color: var(--tt-text-secondary);
+}
+
+/* 紧凑表格：去掉小号表格自带的外边距，名称列不换行。表头跟着列表区吸顶。
+   带 #root 和上面 .tt-table 的规则保持同样的优先级 */
+#root .tt-sftp-list .ant-table-thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  color: var(--tt-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--tt-surface);
+}
+
+#root .tt-sftp-list .ant-table-tbody > tr > td {
+  padding: 5px 8px;
+  font-size: 12px;
+  border-color: var(--tt-border-light);
+}
+
+.tt-sftp-list .ant-table {
+  background: transparent;
+}
+
+.tt-sftp-list .ant-table-container {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+/* 行内操作按钮默认隐藏，悬停行时显示 */
+.tt-sftp-row-actions {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.tt-sftp-row-actions:focus-within,
+.tt-sftp-row:hover .tt-sftp-row-actions {
+  opacity: 1;
+}
+
+.tt-sftp-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tt-sftp-icon {
+  flex: none;
+  color: var(--tt-text-tertiary);
+}
+
+.tt-sftp-icon--dir {
+  color: #d9a319;
+}
+
+.tt-sftp-link,
+.tt-sftp-filename {
+  overflow: hidden;
+  color: var(--tt-text);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+
+.tt-sftp-link {
+  color: var(--tt-primary);
+  cursor: pointer;
+}
+
+.tt-sftp-link:hover {
+  text-decoration: underline;
+}
+
+.tt-sftp-link:focus-visible {
+  outline: 2px solid var(--tt-primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* 拖文件进来时盖在列表上的提示 */
+.tt-sftp-drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--tt-primary);
+  font-size: 13px;
+  background: rgba(245, 248, 255, 0.92);
+  border: 2px dashed rgba(37, 99, 235, 0.5);
+  border-radius: var(--tt-radius-lg);
+  pointer-events: none;
+}
+
+.tt-sftp-drop .anticon {
+  font-size: 24px;
+}
+
+/* 底部传输列表 */
+.tt-sftp-transfers {
+  flex: none;
+  max-height: 240px;
+  overflow-y: auto;
+  border-top: 1px solid var(--tt-border-light);
+}
+
+.tt-sftp-transfers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 0 14px;
+  color: var(--tt-text-secondary);
+  font-size: 12px;
+}
+
+.tt-sftp-transfer {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+}
+
+.tt-sftp-transfer + .tt-sftp-transfer {
+  border-top: 1px solid var(--tt-border-light);
+}
+
+.tt-sftp-transfer-icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--tt-text-secondary);
+  font-size: 12px;
+}
+
+.tt-sftp-transfer-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tt-sftp-transfer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tt-sftp-transfer-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.tt-sftp-transfer-status {
+  flex: none;
+  color: var(--tt-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tt-sftp-transfer-cancel {
+  flex: none;
+  margin: -4px -8px -4px 0;
+  color: var(--tt-text-tertiary);
+}
+
+.tt-sftp-transfer-detail {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--tt-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tt-sftp-transfer-detail--done {
+  color: #16a34a;
+}
+
+.tt-sftp-transfer-detail--failed {
+  color: #dc2626;
 }
 
 /* xterm 宿主：内边距会计入 fit 计算（见 fitToHost） */

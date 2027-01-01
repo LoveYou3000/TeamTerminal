@@ -6,122 +6,16 @@
 //! 若 127.0.0.1:2222 没有假主机在运行，测试会自动以子进程方式启动
 //! `bun scripts/dev/fake-sshd.ts`，并在测试结束时将其终止。
 
-use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+mod common;
+
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use teamterminal_lib::ssh::{AuthKind, SshConnectParams, SshCore, SshEvent, SshSink};
-
-const HOST: &str = "127.0.0.1";
-const PORT: u16 = 2222;
-/// 仓库根目录（apps/client/src-tauri 往上三级）。
-const REPO_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
-/// 各阶段等待上限。
-const WAIT: Duration = Duration::from_secs(45);
+use common::{connect_params, ensure_sshd, temp_known_hosts, wait_for, TestSink};
+use teamterminal_lib::ssh::{SshCore, SshEvent};
 
 // ---------------------------------------------------------------------------
-// 假主机的启动与清理
+// 用例专属的等待工具
 // ---------------------------------------------------------------------------
-
-struct SshdGuard {
-    child: Option<Child>,
-}
-
-impl Drop for SshdGuard {
-    fn drop(&mut self) {
-        if let Some(child) = self.child.as_mut() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
-}
-
-fn port_open() -> bool {
-    let addr = SocketAddr::from(([127, 0, 0, 1], PORT));
-    std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()
-}
-
-fn find_bun() -> Option<PathBuf> {
-    if let Ok(path_env) = std::env::var("PATH") {
-        let from_path = std::env::split_paths(&path_env)
-            .map(|dir| dir.join("bun"))
-            .find(|candidate| candidate.is_file());
-        if let Some(found) = from_path {
-            return Some(found);
-        }
-    }
-    // bun 不在测试进程的 PATH 里时，尝试常见安装位置。
-    if let Ok(home) = std::env::var("HOME") {
-        let candidate = Path::new(&home).join(".bun/bin/bun");
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
-/// 确保假主机可用：已在运行则复用，否则启动一个子进程并等待端口就绪。
-fn ensure_sshd() -> SshdGuard {
-    if port_open() {
-        return SshdGuard { child: None };
-    }
-
-    let bun = find_bun().expect("找不到 bun，无法启动假主机");
-    let mut child = Command::new(bun)
-        .arg("scripts/dev/fake-sshd.ts")
-        .current_dir(REPO_ROOT)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("启动假主机失败");
-
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !port_open() {
-        if Instant::now() > deadline {
-            let _ = child.kill();
-            panic!("假主机 30 秒内未在 127.0.0.1:{PORT} 就绪");
-        }
-        if let Ok(Some(status)) = child.try_wait() {
-            panic!("假主机进程提前退出（status={status}，请检查 ssh-keygen 是否可用）");
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-
-    SshdGuard { child: Some(child) }
-}
-
-// ---------------------------------------------------------------------------
-// 测试用 sink 与等待工具
-// ---------------------------------------------------------------------------
-
-#[derive(Default)]
-struct TestSink {
-    outputs: std::sync::Mutex<Vec<Vec<u8>>>,
-    events: std::sync::Mutex<Vec<SshEvent>>,
-}
-
-impl SshSink for TestSink {
-    fn output(&self, data: Vec<u8>) {
-        self.outputs.lock().unwrap().push(data);
-    }
-
-    fn event(&self, event: SshEvent) {
-        self.events.lock().unwrap().push(event);
-    }
-}
-
-impl TestSink {
-    fn events(&self) -> Vec<SshEvent> {
-        self.events.lock().unwrap().clone()
-    }
-
-    fn output_text(&self) -> String {
-        let outputs = self.outputs.lock().unwrap();
-        String::from_utf8_lossy(&outputs.concat()).into_owned()
-    }
-}
 
 fn find_event(events: &[SshEvent], pred: impl Fn(&SshEvent) -> bool) -> Option<SshEvent> {
     events.iter().find(|e| pred(e)).cloned()
@@ -144,48 +38,6 @@ fn connected_of(session_id: &str) -> impl Fn(&SshEvent) -> bool + '_ {
 
 fn closed_of(session_id: &str) -> impl Fn(&SshEvent) -> bool + '_ {
     move |e| matches!(e, SshEvent::Closed { session_id: s, .. } if s == session_id)
-}
-
-/// 轮询直到 `check` 返回 Some 或超时。
-async fn wait_for<T>(mut check: impl FnMut() -> Option<T>, what: &str) -> T {
-    let deadline = Instant::now() + WAIT;
-    loop {
-        if let Some(value) = check() {
-            return value;
-        }
-        if Instant::now() > deadline {
-            panic!("等待超时：{what}");
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-}
-
-fn connect_params(session_id: &str) -> SshConnectParams {
-    SshConnectParams {
-        session_id: session_id.to_string(),
-        address: HOST.to_string(),
-        port: PORT,
-        username: "tester".into(),
-        auth_kind: AuthKind::Password,
-        secret: "x".into(),
-        passphrase: None,
-        cols: 80,
-        rows: 24,
-    }
-}
-
-/// 每个场景独立的 known_hosts 文件（放在按时间戳隔离的目录里）。
-fn temp_known_hosts(tag: &str) -> PathBuf {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!(
-        "teamterminal-test-{tag}-{}-{nanos}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join("known_hosts.json")
 }
 
 // ---------------------------------------------------------------------------
@@ -372,4 +224,6 @@ async fn commands_on_missing_session_fail() {
     assert!(core.resize("nope", 80, 24).await.is_err());
     assert!(core.trust("nope", true).await.is_err());
     assert!(core.disconnect("nope").await.is_err());
+    assert!(core.open_channel("nope").await.is_err());
+    assert!(core.session_closed("nope").await.is_none());
 }

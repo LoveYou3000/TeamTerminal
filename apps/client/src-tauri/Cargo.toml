@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_bytes = "0.11"
@@ -26,7 +27,10 @@ tokio = { version = "1", features = [
     "time",
     "net",
     "io-util",
+    "fs",
 ] }
+# russh 的 SFTP 客户端：只依赖 AsyncRead/AsyncWrite 的通道，与 russh 版本无关。
+russh-sftp = "4"
 # russh 默认后端 aws-lc-rs 需要 cmake/C 工具链，改用纯 Rust 友好的 ring 后端。
 russh = { version = "0.67.1", default-features = false, features = [
     "ring",
