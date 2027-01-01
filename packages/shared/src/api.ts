@@ -62,7 +62,7 @@ export interface ApiClientOptions {
   getToken?: () => string | null | undefined | Promise<string | null | undefined>;
   /** 是否携带 cookie（admin 端使用）。 */
   useCookies?: boolean;
-  /** 写入连接记录的客户端描述，例如 "TeamTerminal Client 0.1.5 (macOS)"。 */
+  /** 写入连接记录的客户端描述，例如 "TeamTerminal Client 0.1.6 (macOS)"。 */
   clientInfo?: string;
   /** 自定义请求函数（例如加 keepalive）。 */
   fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
