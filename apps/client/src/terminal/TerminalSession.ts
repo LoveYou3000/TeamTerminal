@@ -27,6 +27,8 @@ export interface TerminalSnapshot {
   phase: TerminalPhase;
   error: string | null;
   closedMessage: string;
+  /** 当前 SSH 会话标识；没有进行中的连接时为 null。文件面板（SFTP）用它复用这条连接。 */
+  sessionId: string | null;
 }
 
 /** 需要用户确认的未知主机指纹；带上终端名和地址，多个终端同时连接时分得清是哪一台。 */
@@ -122,6 +124,7 @@ export class TerminalSession {
       phase: this.phase,
       error: this.error,
       closedMessage: this.closedMessage,
+      sessionId: this.connected ? this.sessionId : null,
     };
   }
 

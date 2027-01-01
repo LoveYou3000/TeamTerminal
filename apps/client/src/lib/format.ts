@@ -38,3 +38,29 @@ export function formatShortDateTime(iso: string): string {
   }
   return `${date.getFullYear()}-${day} ${time}`;
 }
+
+/** Unix 毫秒转 ISO，给上面几个格式化函数用。 */
+export function formatShortDateTimeMs(ms: number): string {
+  return formatShortDateTime(new Date(ms).toISOString());
+}
+
+/** 字节数：1024 进制，保留一位小数，整数时去掉小数（文件面板和传输进度用）。 */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) {
+    return "0 B";
+  }
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  const text = index === 0 ? String(value) : value.toFixed(1).replace(/\.0$/, "");
+  return `${text} ${units[index]}`;
+}
+
+/** 传输速度：字节 / 秒。 */
+export function formatSpeed(bytesPerSecond: number): string {
+  return `${formatBytes(bytesPerSecond)}/s`;
+}

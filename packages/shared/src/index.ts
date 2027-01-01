@@ -5,5 +5,6 @@ export * from "./labels";
 export * from "./relay";
 export * from "./rotation";
 export * from "./schemas";
+export * from "./sftp";
 export * from "./ssh";
 export * from "./types";
