@@ -15,6 +15,7 @@
     "client:dev": "bun --filter @tt/client dev",
     "db:generate": "bun --cwd apps/server drizzle-kit generate",
     "db:vendor": "bun scripts/dev/vendor-migrations.ts",
+    "deploy": "bun scripts/deploy-server.ts",
     "dev": "bun --hot apps/server/src/dev.ts",
     "dev:relay": "bun scripts/dev/relay.ts",
     "dev:sshd": "bun scripts/dev/fake-sshd.ts",
