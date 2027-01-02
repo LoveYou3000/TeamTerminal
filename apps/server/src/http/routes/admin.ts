@@ -15,7 +15,6 @@ import {
   and,
   asc,
   count,
-  desc,
   eq,
   gt,
   inArray,
@@ -31,6 +30,7 @@ import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { MiddlewareHandler } from "hono";
 import { Hono } from "hono";
 import type { DrizzleDb } from "../../db/client";
+import { newestFirst } from "../../db/order";
 import type { UserRow } from "../../db/schema";
 import {
   auditLogs,
@@ -312,7 +312,7 @@ export function adminRoutes(
       .from(auditLogs)
       .leftJoin(users, eq(auditLogs.actorId, users.id))
       .where(where)
-      .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
+      .orderBy(...newestFirst(auditLogs, auditLogs.createdAt))
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize)
       .all();
@@ -344,7 +344,7 @@ export function adminRoutes(
       .from(terminalAccess)
       .leftJoin(users, eq(terminalAccess.userId, users.id))
       .where(where)
-      .orderBy(desc(terminalAccess.startedAt), desc(terminalAccess.id))
+      .orderBy(...newestFirst(terminalAccess, terminalAccess.startedAt))
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize)
       .all();

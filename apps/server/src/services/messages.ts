@@ -6,8 +6,9 @@ import type {
   MessageKind,
   Paged,
 } from "@tt/shared";
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { DrizzleDb } from "../db/client";
+import { newestFirst } from "../db/order";
 import type { MessageRow } from "../db/schema";
 import { messageRecipients, messages, teamMembers, teams, users } from "../db/schema";
 import { toAdminMessage, toMessage, toMessageRecipient } from "../http/dto";
@@ -137,7 +138,7 @@ export function listInbox(
     .innerJoin(messages, eq(messageRecipients.messageId, messages.id))
     .leftJoin(users, eq(messages.senderId, users.id))
     .where(where)
-    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .orderBy(...newestFirst(messages, messages.createdAt))
     .limit(query.pageSize)
     .offset((query.page - 1) * query.pageSize)
     .all();
@@ -213,7 +214,7 @@ export function listMessages(
     })
     .from(messages)
     .leftJoin(users, eq(messages.senderId, users.id))
-    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .orderBy(...newestFirst(messages, messages.createdAt))
     .limit(query.pageSize)
     .offset((query.page - 1) * query.pageSize)
     .all();

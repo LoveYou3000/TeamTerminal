@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { messageRecipients, messages } from "../src/db/schema";
 import { createMessage } from "../src/services/messages";
 import { ADMIN_PASSWORD, type Auth, type TestServer, useTestServer } from "./helpers";
 
@@ -404,5 +405,46 @@ describe("站内信", () => {
         recipientIds: [],
       }),
     ).toThrow(expect.objectContaining({ status: 400, code: "NO_RECIPIENTS" }));
+  });
+
+  test("同一毫秒发出的两条，后发的排在前面", async () => {
+    const server = getServer();
+    const dave = await server.createUser("dave", "dave-pw-123");
+    // 直接写库，绕开 createMessage 自己取时间：两条的 createdAt 要一模一样。
+    // 先发的 id 字典序反而更大，拿随机 id 当第二排序键的话顺序会反过来。
+    const at = new Date(0).toISOString();
+    const send = (id: string) => {
+      server.deps.db
+        .insert(messages)
+        .values({
+          id,
+          kind: "system",
+          senderId: null,
+          title: id,
+          body: "",
+          link: null,
+          createdAt: at,
+        })
+        .run();
+      server.deps.db
+        .insert(messageRecipients)
+        .values({ messageId: id, userId: dave.userId, readAt: null })
+        .run();
+    };
+    send("zzz-first");
+    send("aaa-second");
+
+    expect((await inbox(server, { token: dave.token })).map((item) => item.title)).toEqual([
+      "aaa-second",
+      "zzz-first",
+    ]);
+    const list = await server.get<PagedView<AdminMessageView>>(
+      "/api/admin/messages?pageSize=200",
+      admin,
+    );
+    expect(list.body.items.slice(-2).map((item) => item.title)).toEqual([
+      "aaa-second",
+      "zzz-first",
+    ]);
   });
 });

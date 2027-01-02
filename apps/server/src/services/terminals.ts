@@ -2,6 +2,7 @@ import type { CredentialRotation, Paged, Terminal, TerminalAuthKind } from "@tt/
 import { credentialExpiresAt } from "@tt/shared";
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { DrizzleDb } from "../db/client";
+import { newestFirst } from "../db/order";
 import type { TagRow, TerminalRow } from "../db/schema";
 import {
   permissions,
@@ -242,7 +243,7 @@ export function listCredentialRotations(
     .from(terminalCredentialRotations)
     .leftJoin(users, eq(terminalCredentialRotations.userId, users.id))
     .where(where)
-    .orderBy(desc(terminalCredentialRotations.rotatedAt), desc(terminalCredentialRotations.id))
+    .orderBy(...newestFirst(terminalCredentialRotations, terminalCredentialRotations.rotatedAt))
     .limit(options.pageSize)
     .offset((options.page - 1) * options.pageSize)
     .all();
